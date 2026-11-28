@@ -13,13 +13,13 @@ const appTarget = join(javaDir, "dsh-java-app", "target");
 const jarDest = resolve("resources", "agent", "dsh-java-app.jar");
 
 async function build() {
-  // Windows 上 npm 的 PATH 暴露的是 mvn.cmd，Unix 是 mvn；显式命令避免 shell:true 的转义风险
-  const mvn = process.platform === "win32" ? "mvn.cmd" : "mvn";
-  const result = spawnSync(mvn, ["-DskipTests", "package"], {
-    cwd: javaDir,
-    stdio: "inherit",
-    shell: false,
-  });
+  // Windows: .cmd 批处理必须经 cmd.exe /c 执行（spawnSync 直接跑 .cmd 会 EINVAL）
+  // Unix: 直接执行 mvn
+  const isWin = process.platform === "win32";
+  const args = ["-DskipTests", "package"];
+  const result = isWin
+    ? spawnSync("cmd.exe", ["/c", "mvn", ...args], { cwd: javaDir, stdio: "inherit" })
+    : spawnSync("mvn", args, { cwd: javaDir, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
