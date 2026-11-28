@@ -82,10 +82,33 @@ function runtimeSourceLabel(source: AgentServiceState["runtimeSource"]) {
   return "未检测到";
 }
 
+/** 插件：清晰拼图块（凸榫朝右、凹口朝左），16px 下仍可辨 */
 function PuzzleIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
-      <path d="M9.5 4.5h5v3.2a2.3 2.3 0 1 0 2.6 0V4.5h2.4v5h-3.2a2.3 2.3 0 1 1 0 2.6h3.2v7.4h-5v-3.2a2.3 2.3 0 1 0-2.6 0v3.2H4.5v-5h3.2a2.3 2.3 0 1 1 0-2.6H4.5V4.5z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M10 4.5h4v1.6a1.9 1.9 0 1 0 3.8 0V4.5H20v4.4h-1.6a1.9 1.9 0 1 0 0 3.8H20V20h-4.4v-1.6a1.9 1.9 0 1 0-3.8 0V20H7.2v-4.2h1.5a1.9 1.9 0 1 0 0-3.8H7.2V4.5H10z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** 连接器：两个节点由链路相连，与插件拼图图标区分 */
+function ConnectorIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className}>
+      <circle cx="5.5" cy="12" r="2.5" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="18.5" cy="12" r="2.5" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 12h8M10.5 9.5l3-1M10.5 14.5l3 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** 移动设备：手机轮廓 + 底部 home 圆点 */
+function MobileDeviceIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className}>
+      <rect x="7" y="3" width="10" height="18" rx="2.2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10.5 5.5h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="12" cy="18.3" r="0.9" stroke="currentColor" strokeWidth="1.2" />
     </svg>
   );
 }
@@ -239,9 +262,9 @@ export default function SettingsView({
     { id: "mcp", title: "MCP 服务", description: "添加、测试与管理 MCP server 连接", icon: <McpIcon className="icon-16" />, group: "扩展" },
     { id: "cli", title: "CLI 子智能体", description: "配置 claude / codex / ACP 外部 CLI 命令", icon: <CliIcon className="icon-16" />, group: "扩展" },
     { id: "plugins", title: "插件", description: "安装插件包、上传 JAR，配置插件参数", icon: <PuzzleIcon className="icon-16" />, group: "扩展" },
-  { id: "connectors", title: "连接器", description: "连接器账号授权、连接状态与诊断", icon: <PuzzleIcon className="icon-16" />, group: "扩展" },
+  { id: "connectors", title: "连接器", description: "连接器账号授权、连接状态与诊断", icon: <ConnectorIcon className="icon-16" />, group: "扩展" },
     { id: "account", title: "EMIS登录", description: "企业身份（linlan-emis OIDC）登录状态与登录入口", icon: <AccountIcon className="icon-16" />, group: "系统" },
-    { id: "mobile-devices", title: "移动设备", description: "生成配对码、管理已配对手机与访问开关", icon: <SettingsIcon className="icon-16" />, group: "系统" },
+    { id: "mobile-devices", title: "移动设备", description: "生成配对码、管理已配对手机与访问开关", icon: <MobileDeviceIcon className="icon-16" />, group: "系统" },
     { id: "service", title: "服务", description: "查看本地智能体服务连接状态与 Java Runtime", icon: <SettingsIcon className="icon-16" />, group: "系统" },
     { id: "preferences", title: "偏好", description: "工具执行审批策略、沙箱边界与推理强度", icon: <ShieldIcon className="icon-16" />, group: "系统" },
   ];

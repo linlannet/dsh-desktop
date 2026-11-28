@@ -40,6 +40,28 @@ const archive = join(temporaryRoot, `java${version}-jdk.${platform.extension}`);
 const unpacked = join(temporaryRoot, "unpacked");
 
 let javaHome;
+let usingLocalJdk = false;
+
+// 优先复用本地 JDK（离线构建）：DSH_JDK_HOME 显式指定，或 macOS /usr/libexec/java_home 自动探测。
+// 仅当本地无匹配 JDK 时才回退到 Adoptium 网络下载。
+async function findLocalJdk() {
+  const candidates = [];
+  if (process.env.DSH_JDK_HOME) candidates.push(process.env.DSH_JDK_HOME);
+  if (process.platform === "darwin") {
+    try {
+      const { stdout } = await execFileAsync("/usr/libexec/java_home", ["-v", version]);
+      if (stdout.trim()) candidates.push(stdout.trim());
+    } catch { /* 本地无匹配版本时忽略 */ }
+  }
+  if (process.env.JAVA_HOME) candidates.push(process.env.JAVA_HOME);
+  for (const home of candidates) {
+    try {
+      await access(join(home, "bin", platform.image === "windows" ? "java.exe" : "java"));
+      return home;
+    } catch { /* 继续尝试下一个候选 */ }
+  }
+  return null;
+}
 
 function bin(name) {
   return join(javaHome, "bin", platform.image === "windows" ? `${name}.exe` : name);
@@ -79,10 +101,17 @@ async function findJava(directory) {
 }
 
 try {
-  console.log(`下载 ${target} 的 Java ${version} JDK：${url}`);
-  await download(url, archive);
-  await extract();
-  javaHome = await findJava(unpacked);
+  const localJdk = await findLocalJdk();
+  if (localJdk) {
+    javaHome = localJdk;
+    usingLocalJdk = true;
+    console.log(`复用本地 Java ${version} JDK：${javaHome}（离线构建，跳过下载）`);
+  } else {
+    console.log(`本地未找到 Java ${version} JDK，下载 ${target}：${url}`);
+    await download(url, archive);
+    await extract();
+    javaHome = await findJava(unpacked);
+  }
 
   const jarPath = join(process.cwd(), "resources", "agent", "dsh-java-app.jar");
   let modules = "";
