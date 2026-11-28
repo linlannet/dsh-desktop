@@ -10,6 +10,7 @@ import {
   type pairing_code,
 } from "../lib/device_pairing";
 
+/** 移动设备访问与配对管理（与 dsh-java 0.2.3 /api/devices 契约对齐）。 */
 export default function MobileDevicesSettings({ servicePort }: { servicePort: number | null }) {
   const base_url = servicePort ? `http://127.0.0.1:${servicePort}` : "";
   const [enabled, set_enabled] = useState(false);
@@ -34,9 +35,7 @@ export default function MobileDevicesSettings({ servicePort }: { servicePort: nu
     }
   }, [base_url]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
     if (!code) return;
@@ -101,24 +100,22 @@ export default function MobileDevicesSettings({ servicePort }: { servicePort: nu
   };
 
   return (
-    <div className="set-section">
+    <div className="mob-root">
       <div className="set-section-label">移动设备访问</div>
       <section className="set-card">
-        <div className="set-card-row">
-          <div>
-            <div className="set-card-title">允许移动设备连接</div>
-            <div className="set-card-desc">
+        <div className="set-row">
+          <div className="set-row-main">
+            <strong>允许移动设备连接</strong>
+            <span>
               默认关闭。开启后可在手机端输入配对码连接本机 Agent；如需局域网访问，请以
-              <code> --server.address=0.0.0.0 </code>
-              启动服务。
-            </div>
+              <code> --server.address=0.0.0.0 </code> 启动服务。
+            </span>
           </div>
           <button
             type="button"
             className={`settings-mode-tab${enabled ? " active" : ""}`}
             disabled={busy || !base_url}
-            onClick={toggle_access}
-            style={{ minWidth: 88 }}
+            onClick={() => void toggle_access()}
           >
             {enabled ? "已开启" : "已关闭"}
           </button>
@@ -127,29 +124,22 @@ export default function MobileDevicesSettings({ servicePort }: { servicePort: nu
 
       <div className="set-section-label">配对码</div>
       <section className="set-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        <div className="mob-code-row">
           <button
             type="button"
-            className="settings-pill"
+            className="ghost-action compact"
             disabled={busy || !enabled || !base_url}
-            onClick={generate_code}
-            style={{ border: 0, cursor: enabled ? "pointer" : "not-allowed" }}
+            onClick={() => void generate_code()}
           >
             生成配对码
           </button>
           {code ? (
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-              <strong style={{ fontSize: 28, letterSpacing: ".18em", fontFamily: "monospace" }}>
-                {code.pairingCode}
-              </strong>
-              <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
-                {remaining > 0 ? `${remaining}s 后过期` : "已过期"}
-              </span>
-            </div>
+            <>
+              <strong className="mob-code">{code.pairingCode}</strong>
+              <span className="mob-code-timer">{remaining > 0 ? `${remaining}s 后过期` : "已过期"}</span>
+            </>
           ) : (
-            <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
-              {enabled ? "生成后 10 分钟内有效，仅可使用一次" : "请先开启移动设备访问"}
-            </span>
+            <span className="mob-code-timer">{enabled ? "生成后 10 分钟内有效，仅可使用一次" : "请先开启移动设备访问"}</span>
           )}
         </div>
       </section>
@@ -157,32 +147,26 @@ export default function MobileDevicesSettings({ servicePort }: { servicePort: nu
       <div className="set-section-label">已配对设备</div>
       <section className="set-card">
         {devices.length === 0 ? (
-          <div style={{ color: "var(--text-subtle)", fontSize: 12 }}>暂无已配对设备</div>
+          <div className="mob-empty">暂无已配对设备</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <table className="mob-table">
             <thead>
-              <tr style={{ color: "var(--text-subtle)", textAlign: "left" }}>
-                <th style={{ padding: "6px 0" }}>设备</th>
+              <tr>
+                <th>设备</th>
                 <th>指纹</th>
                 <th>配对时间</th>
-                <th style={{ textAlign: "right" }}>操作</th>
+                <th className="mob-actions-col">操作</th>
               </tr>
             </thead>
             <tbody>
               {devices.map((device) => (
-                <tr key={device.deviceId} style={{ borderTop: "1px solid var(--hairline)" }}>
-                  <td style={{ padding: "8px 0" }}>{device.deviceName}</td>
-                  <td style={{ fontFamily: "monospace", color: "var(--text-muted)" }}>
-                    {device.fingerprint.slice(0, 8)}…
-                  </td>
-                  <td style={{ color: "var(--text-muted)" }}>{device.createdAt.slice(0, 19)}</td>
-                  <td style={{ textAlign: "right" }}>
-                    <button type="button" className="session-action-btn" title="轮换凭据" onClick={() => rotate(device.deviceId)}>
-                      ↻
-                    </button>
-                    <button type="button" className="session-action-btn danger" title="吊销设备" onClick={() => remove_device(device.deviceId)}>
-                      ✕
-                    </button>
+                <tr key={device.deviceId}>
+                  <td>{device.deviceName}</td>
+                  <td className="mob-mono">{device.fingerprint.slice(0, 8)}…</td>
+                  <td className="mob-mono">{device.createdAt.slice(0, 19)}</td>
+                  <td className="mob-actions-col">
+                    <button type="button" className="session-action-btn" title="轮换凭据" onClick={() => void rotate(device.deviceId)}>↻</button>
+                    <button type="button" className="session-action-btn danger" title="吊销设备" onClick={() => void remove_device(device.deviceId)}>✕</button>
                   </td>
                 </tr>
               ))}
@@ -191,7 +175,7 @@ export default function MobileDevicesSettings({ servicePort }: { servicePort: nu
         )}
       </section>
 
-      {error ? <p style={{ color: "var(--danger)", fontSize: 12 }}>{error}</p> : null}
+      {error ? <p className="account-msg err">{error}</p> : null}
     </div>
   );
 }

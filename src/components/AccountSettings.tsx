@@ -12,11 +12,8 @@ import {
 } from "../lib/emis-oidc";
 
 /**
- * 企业身份登录面板（设置 → 系统 → EMIS登录）。
- *
- * 身份由 linlan-emis 统一签发，dsh-java 后端走 OIDC 授权码 + PKCE + JWKS 验签，
- * token 只保存在宿主 HttpSession；本面板只保存展示用身份（不含 token），
- * 并控制底部账号入口是否显示。
+ * 企业身份登录（EMIS OIDC）设置面板。
+ * 身份由 linlan-emis 签发；token 只在宿主 HttpSession，桌面端只存展示身份。
  */
 
 const ROLE_OPTIONS = [
@@ -42,7 +39,6 @@ export default function AccountSettings() {
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const pollingRef = useRef(false);
 
-  // 页面重新聚焦时（用户在浏览器完成登录后切回），若存在待处理 ticket 则自动取回身份
   useEffect(() => {
     const onFocus = () => {
       const ticket = pendingEmisTicket();
@@ -69,26 +65,18 @@ export default function AccountSettings() {
     return () => window.removeEventListener("focus", onFocus);
   }, []);
 
-  const doSave = () => {
-    saveEmisConfig(enabled);
-    notifyAuthChanged();
-    setMessage({ kind: "ok", text: "登录入口配置已保存" });
-  };
-
   const doLogin = async () => {
     if (busy) return;
     setBusy(true);
     setMessage(null);
     try {
-      // 先保存开关，再发起浏览器登录
       saveEmisConfig(true);
       setEnabled(true);
       const ticket = await startEmisLogin();
       setMessage({
         kind: "ok",
-        text: "已在系统浏览器打开企业身份登录页。完成授权后回到此窗口（或任意界面）即可自动同步身份；如未自动同步，请点击「刷新身份」。",
+        text: "已在系统浏览器打开企业身份登录页。完成授权后回到此窗口即可自动同步；如未自动同步请点「刷新身份」。",
       });
-      // 浏览器登录后用户可能停留在浏览器：本窗口可见时后台持续轮询 ticket
       const identity = await pollEmisTicket(ticket, {
         timeoutMs: 180_000,
         intervalMs: 1_500,
@@ -150,25 +138,37 @@ export default function AccountSettings() {
   };
 
   return (
-    <>
+    <div className="emis-root">
       <div className="set-section-label">企业身份登录</div>
       <section className="set-card">
-        <p className="account-hint">
-          身份由 <strong>linlan-emis（BuddyOne）</strong> 统一管理：浏览器跳转 OIDC 授权（PKCE），
-          RS256 令牌只保存在宿主会话，桌面端仅保存展示用身份、不接触 token。
-        </p>
-        <div className="form-grid">
-          <label className="form-field inline-check">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            <span>开启登录入口（开启后底部显示账号入口：未登录可登录，已登录显示当前人员；关闭则隐藏）</span>
-          </label>
+        <div className="emis-intro">
+          <div className="emis-badge">OIDC</div>
+          <div className="emis-intro-text">
+            身份由 <strong>linlan-emis（BuddyOne）</strong> 统一管理；浏览器跳转 OIDC 授权（PKCE），
+            RS256 令牌只保存在宿主会话，桌面端仅保存展示用身份、不接触 token。
+          </div>
         </div>
+        <label className="set-row entry-toggle-row">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(event) => {
+              const next = event.target.checked;
+              setEnabled(next);
+              saveEmisConfig(next);
+              notifyAuthChanged();
+              setMessage({
+                kind: "ok",
+                text: next ? "登录入口已开启，底部账号入口已显示" : "登录入口已关闭，底部账号入口已隐藏",
+              });
+            }}
+          />
+          <div className="set-row-main">
+            <strong>开启登录入口</strong>
+            <span>开启后底部显示账号入口：未登录可登录，已登录显示当前人员；关闭则隐藏</span>
+          </div>
+        </label>
         <div className="account-actions">
-          <button type="button" className="ghost-action compact" onClick={doSave}>保存配置</button>
           <button type="button" className="primary-action compact" onClick={() => void doLogin()} disabled={busy}>
             {busy ? "处理中…" : "使用企业账号登录"}
           </button>
@@ -200,6 +200,6 @@ export default function AccountSettings() {
           </section>
         </>
       ) : null}
-    </>
+    </div>
   );
 }

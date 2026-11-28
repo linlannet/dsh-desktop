@@ -343,7 +343,7 @@ export default function Sidebar({
   const [dragging, setDragging] = useState<SidebarDragState | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTargetState | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
-  // 账号入口可见性：配置开启且填写 URI 时显示（未登录可登录 / 已登录显示人员信息），关闭则隐藏
+  // 账号入口可见性：仅由「开启登录入口」勾选框决定（OIDC 方案无需填 URI），未登录可登录 / 已登录显示人员，关闭则隐藏
   const [loginEntryVisible, setLoginEntryVisible] = useState(() => loadLoginEntryVisible());
   useEffect(() => {
     const sync = () => setLoginEntryVisible(loadLoginEntryVisible());
@@ -844,10 +844,10 @@ export default function Sidebar({
           onClick={collapsed && onToggleCollapsed ? onToggleCollapsed : undefined}
           role={collapsed && onToggleCollapsed ? "button" : undefined}
         >
-          <img className="brand-mark" src="/dsh-icon.png?v=20261128" alt="DSH" />
+          <img className="brand-mark" src="/dsh-icon.png?v=20261128b" alt="DSH" />
           <div className="brand-copy">
             <div className="brand-title">
-              DSH
+              HARNESS
               <UpdateStatusBadge />
             </div>
             <div className="brand-subtitle">Java Desktop</div>

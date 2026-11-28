@@ -386,7 +386,7 @@ export default function SettingsView({
           ) : null}
 
           {activeSection === "connectors" ? (
-            <ConnectorsSettings servicePort={service?.port ?? null} />
+            <ConnectorsSettings serviceTarget={service?.port ?? null} />
           ) : null}
 
           {activeSection === "skills" ? (

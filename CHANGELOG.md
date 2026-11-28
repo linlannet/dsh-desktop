@@ -8,6 +8,15 @@
 - 连接器设置（对齐 dsh-java 0.2.3 `ConnectorController`）：设置 → 扩展 → 连接器，展示服务端评估目录与账号状态，支持连接/重新授权、断开、刷新令牌；OAuth 授权用系统浏览器打开，令牌仅存服务端
 - EMIS 企业身份登录：设置 → 系统 → EMIS登录（OIDC 授权码 + PKCE + JWKS 验签），token 只在宿主 HttpSession，桌面端仅存展示身份
 - 登录态跨重启保持：后端签发 HMAC session，桌面端用 Tauri 安全凭据（0600）保存，启动时恢复，并定时清理过期项
+
+### 修复
+- 连接器 / EMIS登录 / 移动设备 三个设置页样式：改用工程真实存在的样式类（`set-row` / `status-chip` / `settings-mode-tab` / `account-msg` 等），新增专用 CSS 类（`.conn-*` / `.emis-*` / `.mob-*`），修复此前借用的 Web 端类名在桌面端无定义导致的排版错乱
+- 连接器品牌头像改为与 Web 端一致的 8 个线性 SVG 图标（飞书/企业微信/钉钉/Notion/Linear/腾讯文档/腾讯会议 + 通用回退）
+- 连接器页 `servicePort` 改为 `serviceTarget: number | ConnectionProfile`，与 `agent-client.ts` 的 `connection_base_url` 解析规则一致（支持远端 profile）；OAuth 授权地址兼容相对 URL（以服务端 base URL 解析）
+- 「开启登录入口」由无样式的"已开启/已关闭"按钮改为真正的勾选框，勾选即时保存并通过 `dsh-auth-changed` 让底部账号入口立即显示/隐藏（无需再点保存）；移除冗余的「保存配置」按钮
+- 修复左下角账号入口被挤压/箭头错位：`.footer-gear` 的 `width:33px` 被后定义的 `.footer-link{width:100%}` 覆盖，改用 `.footer-link.footer-gear` 提高特异性；账号名去掉 `flex:1` 让箭头紧跟文字，入口高度与设置按钮对齐
+- LOGO 统一为纯 LL（去掉 HARNESS 文字）：以 `resources/logo-source.png` 为唯一源，用 `npx tauri icon` 派生 desktop 全套图标（macOS icns/ico/32/64/128/256/512、Windows Square/StoreLogo、iOS 18 个、Android 5×3）；托盘图标单独生成黑色 LL 模板（256px = 128pt@2x，`icon_as_template` 自动反色）；前端 `public/dsh-icon.png` 同步并刷新缓存版本 `?v=20261128b`
+- macOS 底部 Dock 图标补齐白色 squircle（超椭圆）底、四周留透明边距（方块占 90%）、LL 占 68%，与其他应用图标的圆角风格一致；仅替换 Dock 相关文件（app-icon/icon/32/64/128/icns），顶部菜单栏托盘与其他平台图标不变
 - Harness 品牌与 LOGO：以 `resources/harness.png` 为唯一图标源，更新 desktop 全套 56 个图标（32/64/128/256/512/1024、Square/StoreLogo、iOS 18、Android 15、`icon.ico`/`icon.icns`、`icon-white`、`tray-icon`、`logo.svg`），并同步 mobile 57 个文件、Harmony 4 张（`app_icon`×2、`startIcon`、H5 `dsh-icon`）与 `public/dsh-icon.png`
 - 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 
