@@ -19,6 +19,7 @@
 - macOS 底部 Dock 图标补齐白色 squircle（超椭圆）底、四周留透明边距（方块占 90%）、LL 占 68%，与其他应用图标的圆角风格一致；仅替换 Dock 相关文件（app-icon/icon/32/64/128/icns），顶部菜单栏托盘与其他平台图标不变
 - `scripts/prepare-runtime.mjs`：优先复用本地 JDK（`DSH_JDK_HOME` / `JAVA_HOME` / macOS `java_home` 自动探测），无本地 JDK 才回退 Adoptium 下载，解决离线构建时 `fetch failed` 超时问题
 - 设置页侧栏三个入口图标去重：插件换成 16px 可辨的清晰拼图块，连接器新增 `ConnectorIcon`（双节点链路，原复用拼图），移动设备新增 `MobileDeviceIcon`（手机轮廓，原复用设置齿轮/太阳图标）
+- `tests/unit/h5_smoke.test.ts`：`dist/index.html` 缺失时跳过断言而非报 ENOENT，使干净 checkout / CI（未先 build）也能跑通单测；已 build 时仍执行"无绝对路径引用"门禁
 - Harness 品牌与 LOGO：以 `resources/harness.png` 为唯一图标源，更新 desktop 全套 56 个图标（32/64/128/256/512/1024、Square/StoreLogo、iOS 18、Android 15、`icon.ico`/`icon.icns`、`icon-white`、`tray-icon`、`logo.svg`），并同步 mobile 57 个文件、Harmony 4 张（`app_icon`×2、`startIcon`、H5 `dsh-icon`）与 `public/dsh-icon.png`
 - 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 
