@@ -840,11 +840,11 @@ export default function Sidebar({
       <div className="brand-row">
         <div
           className="brand"
-          title={collapsed && onToggleCollapsed ? "展开侧边栏" : "DSH Java Desktop"}
+          title={collapsed && onToggleCollapsed ? "展开侧边栏" : "DSH Desktop"}
           onClick={collapsed && onToggleCollapsed ? onToggleCollapsed : undefined}
           role={collapsed && onToggleCollapsed ? "button" : undefined}
         >
-          <img className="brand-mark" src="/dsh-icon.png?v=20261101" alt="DSH" />
+          <img className="brand-mark" src="/dsh-icon.png?v=20261128" alt="DSH" />
           <div className="brand-copy">
             <div className="brand-title">
               DSH

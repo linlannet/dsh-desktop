@@ -8,10 +8,20 @@
 - 连接器设置（对齐 dsh-java 0.2.3 `ConnectorController`）：设置 → 扩展 → 连接器，展示服务端评估目录与账号状态，支持连接/重新授权、断开、刷新令牌；OAuth 授权用系统浏览器打开，令牌仅存服务端
 - EMIS 企业身份登录：设置 → 系统 → EMIS登录（OIDC 授权码 + PKCE + JWKS 验签），token 只在宿主 HttpSession，桌面端仅存展示身份
 - 登录态跨重启保持：后端签发 HMAC session，桌面端用 Tauri 安全凭据（0600）保存，启动时恢复，并定时清理过期项
+- Harness 品牌与 LOGO：以 `resources/harness.png` 为唯一图标源，更新 desktop 全套 56 个图标（32/64/128/256/512/1024、Square/StoreLogo、iOS 18、Android 15、`icon.ico`/`icon.icns`、`icon-white`、`tray-icon`、`logo.svg`），并同步 mobile 57 个文件、Harmony 4 张（`app_icon`×2、`startIcon`、H5 `dsh-icon`）与 `public/dsh-icon.png`
+- 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 
 ### 变更
 - 版本声明对齐 dsh-java 0.2.3：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`README` badge、`UI_BUILD_ID`、`UpdateStatusBadge` 默认版本统一至 0.2.3
 - 底部账号入口只由"开启登录入口"开关控制，消除重复入口；开启后未登录可走 OIDC 登录，已登录显示当前人员
+- 工程更名：`dsh-java-desktop` → `dsh-desktop`（仅工程与文档标识；Bundle ID `net.linlan.desktop`、数据目录、更新通道不变）
+- 图标源规则：`src-tauri/icons` 为唯一派生源，其他端从其拷贝；前端引用刷新为 `dsh-icon.png?v=20261128`
+- 修正 `README.en.md` 版本 badge（0.2.2 → 0.2.3），补齐中英声明一致
+
+### 待办与已知限制
+- 界面品牌文案（`DSH Java Desktop` / `DSH Java Mobile`）本版暂缓替换，仅落地工程名与 LOGO/图标
+- Harmony 图标沿用 128×128，上架高清版待确认后升 512/1024
+- 图标已校验 md5 与尺寸；前端 `npm run build`/`npm test` 与连接器/登录/重启回归待安装依赖与后端环境后执行
 
 ## [0.2.2] - 2026-11-04
 

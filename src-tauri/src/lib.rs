@@ -1568,7 +1568,7 @@ fn base64_encode(data: &[u8]) -> String {
 fn send_notification(title: String, body: String) -> Result<(), String> {    notify_rust::Notification::new()
         .summary(&title)
         .body(&body)
-        .appname("DSH Java Desktop")
+        .appname("DSH Desktop")
         .show()
         .map(|_| ())
         .map_err(|error| format!("发送系统通知失败：{error}"))
@@ -1812,7 +1812,7 @@ fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// 关闭窗口不会退出应用（见 on_window_event），真正退出只会走托盘「退出」
 /// 或系统退出，ExitRequested 时统一回收智能体 Java 进程。
 fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let show = MenuItem::with_id(app, "show", "打开 DSH Java Desktop", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "打开 DSH Desktop", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
@@ -1823,7 +1823,7 @@ fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     TrayIconBuilder::with_id("main-tray")
         .icon(tray_icon)
         .icon_as_template(true)
-        .tooltip("DSH Java Desktop")
+        .tooltip("DSH Desktop")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

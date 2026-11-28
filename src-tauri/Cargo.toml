@@ -1,11 +1,11 @@
 [package]
-name = "dsh-java-desktop"
+name = "dsh-desktop"
 version = "0.2.3"
 edition = "2021"
 rust-version = "1.77"
 
 [lib]
-name = "dsh_java_desktop_lib"
+name = "dsh_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

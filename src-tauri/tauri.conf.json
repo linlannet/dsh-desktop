@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DSH Java Desktop",
+  "productName": "DSH Desktop",
   "version": "0.2.3",
   "identifier": "net.linlan.desktop",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "DSH Java Desktop",
+        "title": "DSH Desktop",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
@@ -58,7 +58,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMwOTgxMzVBMDk4RkVBQjMKUldTejZvOEpXaE9Zd0V4M01IQkZVazRJVG5MclMzYlRUL3pKQ1IwclNsQ25VZ2pyeFV0UTk3OEYK",
       "endpoints": [
-        "https://github.com/linlannet/dsh-java-desktop/releases/latest/download/latest.json"
+        "https://github.com/linlannet/dsh-desktop/releases/latest/download/latest.json"
       ]
     }
   }

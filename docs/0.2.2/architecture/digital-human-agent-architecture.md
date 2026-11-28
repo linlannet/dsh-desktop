@@ -1,4 +1,4 @@
-# DSH Java Desktop 数字人协作架构设计
+# DSH Desktop 数字人协作架构设计
 
 ## 1. 设计结论
 
@@ -14,7 +14,7 @@
 
 ## 2. 现状能力评估
 
-当前 `DSH Java Desktop` 已经具备：
+当前 `DSH Desktop` 已经具备：
 
 - Tauri 桌面壳启动本地 `dsh-java` JAR；
 - 本地 HTTP/SSE 调用 Agent Runtime；

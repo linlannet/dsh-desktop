@@ -1,4 +1,4 @@
-# DSH Java Desktop (dsh-java-desktop) — Desktop client
+# DSH Desktop (dsh-desktop) — Desktop client
 
 > Tauri 2 + React 19 desktop client for DSH Java. Bundles the dsh-java agent runtime (JAR + JRE)
 > and provides digital-human collaboration, A2A protocol, plugins, skills and approval UI.
@@ -11,9 +11,9 @@ Key capabilities:
 - Platform capability layer: transport / credential / native (Tauri or browser fallback)
 
 Tech stack: Tauri 2 (Rust), React 19, Vite, TypeScript
-Version: 0.2.2
-Repository: https://github.com/linlannet/dsh-java-desktop
-Related: dsh-java, dsh-java-plugins, dsh-java-mobile, dsh-java-release
+Version: 0.2.3
+Repository: https://github.com/linlannet/dsh-desktop
+Related: dsh-java, dsh-java-plugins, dsh-mobile, dsh-java-release
 
 Build: `npm install && npm run build`
 Test:  `npm test` (vitest)

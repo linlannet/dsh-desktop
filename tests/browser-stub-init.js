@@ -18,7 +18,7 @@
   ];
 
   const workspaces = [
-    { name: "DSH-Java-Desktop", path: "/Users/fuzhengwei/DevOps/DSH-Java-Desktop" },
+    { name: "dsh-desktop", path: "/Users/fuzhengwei/DevOps/dsh-desktop" },
     { name: "mall-admin", path: "/Users/fuzhengwei/DevOps/mall-admin" },
   ];
 

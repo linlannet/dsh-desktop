@@ -3704,7 +3704,7 @@ export default function App() {
       <div className="boot-screen">
         <div className="boot-card">
           <img className="boot-logo" src="/dsh-icon.png" alt="DSH" />
-          <h1 className="boot-title">DSH Java Desktop</h1>
+          <h1 className="boot-title">DSH Desktop</h1>
           <div className={`boot-stage${bootFailed ? " failed" : ""}`}>{serviceBoot.stage}</div>
           <div className="boot-progress">
             <div
@@ -3743,7 +3743,7 @@ export default function App() {
           ☰
         </button>
         <div className="app-toolbar-spacer" data-tauri-drag-region />
-        <div className="app-toolbar-title" data-tauri-drag-region>DSH Java Desktop</div>
+        <div className="app-toolbar-title" data-tauri-drag-region>DSH Desktop</div>
         <div className="app-toolbar-actions-zone" data-tauri-drag-region>
           <div className="app-toolbar-actions">
             <DockTabBar

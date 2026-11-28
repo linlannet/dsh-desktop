@@ -1,12 +1,12 @@
 #!/bin/bash
-# DSH Java Desktop 开发模式启动脚本
+# DSH Desktop 开发模式启动脚本
 # 用途：双击运行（macOS Finder）或在终端执行。
 # 自动处理：停止旧实例 -> 清理构建缓存（Permission denied os error 13）-> 启动 dev
 
 cd "$(dirname "$0")" || exit 1
 
 echo "=========================================="
-echo " DSH Java Desktop 开发模式启动"
+echo " DSH Desktop 开发模式启动"
 echo "=========================================="
 
 # ---- 1. 停止旧实例（内嵌 Java agent + 桌面 app）----
@@ -23,9 +23,9 @@ if [ -f "$APP_SUPPORT" ]; then
   fi
 fi
 
-if pgrep -f "target/debug/dsh-java-desktop" >/dev/null 2>&1; then
+if pgrep -f "target/debug/dsh-desktop" >/dev/null 2>&1; then
   echo "      停止旧桌面实例 ..."
-  pkill -f "target/debug/dsh-java-desktop" 2>/dev/null
+  pkill -f "target/debug/dsh-desktop" 2>/dev/null
   sleep 1
 fi
 

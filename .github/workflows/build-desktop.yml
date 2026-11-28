@@ -116,7 +116,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ inputs.release-tag-prefix }}__VERSION__
-          releaseName: 'DSH Java Desktop v__VERSION__'
+          releaseName: 'DSH Desktop v__VERSION__'
           releaseBody: 'This release bundles the DeepSeek Harness Java runtime and updater artifacts.'
           releaseDraft: false
           prerelease: false
