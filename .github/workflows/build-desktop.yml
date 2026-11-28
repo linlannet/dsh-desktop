@@ -21,7 +21,7 @@ on:
       dsh-java-ref:
         required: false
         type: string
-        default: main
+        default: master
 
 jobs:
   build:
