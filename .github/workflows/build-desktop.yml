@@ -107,7 +107,9 @@ jobs:
       - name: Build and publish Tauri release
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 用 github.token（运行上下文 token）而非 secrets.GITHUB_TOKEN：
+          # 经 reusable workflow 的 secrets: inherit 传递时后者权限可能降级为只读，导致创建 Release 403
+          GITHUB_TOKEN: ${{ github.token }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
