@@ -169,6 +169,32 @@ try {
   if (platform.image !== "windows") {
     await chmod(join(outputRoot, "bin", "java"), 0o755);
   }
+
+  // Linux AppImage：linuxdeploy 扫描 JRE 的 .so 时找不到 libjvm.so（位于 lib/server/）。
+  // 给 runtime 下所有 .so 设置自包含 rpath，让 linuxdeploy 能就地解析依赖。
+  if (platform.image === "linux") {
+    let patched = 0;
+    const scan = async (dir) => {
+      let entries;
+      try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) await scan(full);
+        else if (entry.isFile() && entry.name.endsWith(".so")) {
+          try {
+            await execFileAsync("patchelf", [
+              "--set-rpath", "$ORIGIN:$ORIGIN/server:$ORIGIN/../lib:$ORIGIN/../lib/server",
+              full,
+            ]);
+            patched++;
+          } catch { /* 非 ELF 或 patchelf 不可用则跳过 */ }
+        }
+      }
+    };
+    await scan(outputRoot);
+    console.log(`Linux runtime rpath 已修补 ${patched} 个 .so（$ORIGIN 自包含）`);
+  }
+
   console.log(`Java ${version} Runtime 已准备到 ${outputRoot}`);
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });

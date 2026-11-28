@@ -20,7 +20,8 @@
 - `scripts/prepare-runtime.mjs`：优先复用本地 JDK（`DSH_JDK_HOME` / `JAVA_HOME` / macOS `java_home` 自动探测），无本地 JDK 才回退 Adoptium 下载，解决离线构建时 `fetch failed` 超时问题
 - 设置页侧栏三个入口图标去重：插件换成 16px 可辨的清晰拼图块，连接器新增 `ConnectorIcon`（双节点链路，原复用拼图），移动设备新增 `MobileDeviceIcon`（手机轮廓，原复用设置齿轮/太阳图标）
 - `tests/unit/h5_smoke.test.ts`：`dist/index.html` 缺失时跳过断言而非报 ENOENT，使干净 checkout / CI（未先 build）也能跑通单测；已 build 时仍执行"无绝对路径引用"门禁
-- `package.json` agent 脚本跨平台化：`agent:build`/`agent:copy`/`agent:verify` 从 POSIX shell（`cd "${VAR:-...}"` / `cp` / glob / `test -f`）改为 `node scripts/agent.mjs`，修复 Windows CI 上 "The filename, directory name, or volume label syntax is incorrect" 报错
+- `package.json` agent 脚本跨平台化：`agent:build`/`agent:copy`/`agent:verify` 从 POSIX shell（`cd "${VAR:-...}"` / `cp` / glob / `test -f`）改为 `node scripts/agent.mjs`，修复 Windows CI 上 "The filename, directory name, or volume label syntax is incorrect" 报错（Windows 下经 `cmd.exe /c mvn` 执行，规避 `spawnSync .cmd` EINVAL）
+- `scripts/prepare-runtime.mjs`：Linux runtime 生成后对所有 `.so` 用 patchelf 设置 `$ORIGIN` 自包含 rpath；`build-desktop.yml` 给 tauri build 加 `LD_LIBRARY_PATH` 指向 `runtime/lib` 与 `runtime/lib/server`，修复 Linux AppImage 打包时 linuxdeploy 找不到 `libjvm.so`
 - Harness 品牌与 LOGO：以 `resources/harness.png` 为唯一图标源，更新 desktop 全套 56 个图标（32/64/128/256/512/1024、Square/StoreLogo、iOS 18、Android 15、`icon.ico`/`icon.icns`、`icon-white`、`tray-icon`、`logo.svg`），并同步 mobile 57 个文件、Harmony 4 张（`app_icon`×2、`startIcon`、H5 `dsh-icon`）与 `public/dsh-icon.png`
 - 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 

@@ -114,6 +114,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # linuxdeploy 扫描 JRE .so 时需要定位 libjvm.so（位于 runtime/lib/server/）
+          LD_LIBRARY_PATH: ${{ github.workspace }}/resources/agent/runtime/lib:${{ github.workspace }}/resources/agent/runtime/lib/server
         with:
           tagName: ${{ inputs.release-tag-prefix }}__VERSION__
           releaseName: 'DSH Desktop v__VERSION__'
