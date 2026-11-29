@@ -1863,6 +1863,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(process_plugin())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_deep_link::init())
         .setup(setup_tray)
         .on_window_event(|window, event| {
             // 点击红色叉号：不退出，仅隐藏窗口到托盘（后端 Java 服务保持运行）
