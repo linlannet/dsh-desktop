@@ -195,6 +195,22 @@ try {
     console.log(`Linux runtime rpath 已修补 ${patched} 个 .so（$ORIGIN 自包含）`);
   }
 
+  // macOS: JDK 自带 com.apple.provenance 等 xattr，fs::copy 覆盖 target 下旧副本时会报
+  // "Permission denied (os error 13)"。清源目录 xattr 并删除 target/debug|release/agent 旧副本，
+  // 让 tauri build script 重新复制干净文件。
+  if (process.platform === "darwin") {
+    try {
+      await execFileAsync("xattr", ["-cr", outputRoot]);
+      console.log("macOS runtime xattr 已清理");
+    } catch { /* xattr 命令不可用则跳过 */ }
+    const srcTauri = join(process.cwd(), "src-tauri");
+    for (const profile of ["debug", "release"]) {
+      const stale = join(srcTauri, "target", profile, "agent");
+      await rm(stale, { recursive: true, force: true });
+    }
+    console.log("已清理 target/debug|release/agent 旧副本");
+  }
+
   console.log(`Java ${version} Runtime 已准备到 ${outputRoot}`);
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });
