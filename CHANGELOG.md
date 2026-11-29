@@ -24,6 +24,7 @@
 - `scripts/prepare-runtime.mjs`：Linux runtime 生成后对所有 `.so` 用 patchelf 设置 `$ORIGIN` 自包含 rpath；`build-desktop.yml` 给 tauri build 加 `LD_LIBRARY_PATH` 指向 `runtime/lib` 与 `runtime/lib/server`，修复 Linux AppImage 打包时 linuxdeploy 找不到 `libjvm.so`
 - `build-desktop.yml` macOS 签名：keychain 搜索列表从「整表替换」改为「保留 login keychain 并把自定义 keychain 置前」，并在 codesign 前重新 unlock
 - `build-desktop.yml`：新增 `Detect macOS signing config` 探测步骤，build 拆成 signed/unsigned 两个互斥步骤——未配置 Apple 签名 secrets 时**完全不设置** `APPLE_SIGNING_IDENTITY`（而非传空串），修复 `Signing with identity ""` / `codesign -s （空）` 导致的 "The specified item could not be found in the keychain"
+- README 中英文新增「macOS 未签名安装包说明」：Gatekeeper 拦截的三种处理方式（右键打开 / `xattr -cr` / 隐私与安全性），并说明配置 `APPLE_*` secrets 后 CI 自动切换签名构建
 - Harness 品牌与 LOGO：以 `resources/harness.png` 为唯一图标源，更新 desktop 全套 56 个图标（32/64/128/256/512/1024、Square/StoreLogo、iOS 18、Android 15、`icon.ico`/`icon.icns`、`icon-white`、`tray-icon`、`logo.svg`），并同步 mobile 57 个文件、Harmony 4 张（`app_icon`×2、`startIcon`、H5 `dsh-icon`）与 `public/dsh-icon.png`
 - 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 

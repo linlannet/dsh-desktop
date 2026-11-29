@@ -50,6 +50,19 @@
 | Windows | x64 |
 | Linux | x64 |
 
+#### macOS 未签名安装包说明
+
+当前 macOS 安装包**未经过 Apple Developer 签名与公证**（项目未注册 Apple Developer Program），首次打开会被 Gatekeeper 拦截并提示"无法打开，因为来自身份不明的开发者"。这不是病毒告警，按以下任一方式处理即可：
+
+- **图形界面**：在 Finder 中 **右键点击** `DSH Desktop.app` → **打开** → 弹出提示时点 **打开**（只需一次，之后可正常双击启动）
+- **终端**：拖入 dmg 安装后执行（去掉隔离属性）：
+  ```bash
+  xattr -cr "/Applications/DSH Desktop.app"
+  ```
+- 若仍被拦截：系统设置 → 隐私与安全性 → 安全性 → 找到"已阻止 DSH Desktop"并点"仍要打开"
+
+> 正式签名/公证需要 Apple Developer 账号（$99/年）与 Developer ID 证书；配置 `APPLE_*` secrets 后 CI 会自动切换到签名构建，无需改代码。
+
 > 功能介绍：[https://mp.weixin.qq.com/s/1PVow3-HvItfUvSReGt6wQ](https://mp.weixin.qq.com/s/1PVow3-HvItfUvSReGt6wQ) - 最新版在持续迭代，更多的可以下载体验。
 
 #### 2. 启动即用

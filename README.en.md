@@ -50,6 +50,19 @@ Download the installer for your platform from GitHub Releases:
 | Windows | x64 |
 | Linux | x64 |
 
+#### macOS Unsigned Installer
+
+The macOS installer is **not signed or notarized by Apple Developer** (the project is not enrolled in the Apple Developer Program), so Gatekeeper will block the first launch with an "unidentified developer" warning. This is not a virus alert — use either approach below:
+
+- **GUI**: **Right-click** `DSH Desktop.app` in Finder → **Open** → click **Open** in the dialog (only needed once; afterwards double-click works normally)
+- **Terminal**: after installing from the dmg, remove the quarantine attribute:
+  ```bash
+  xattr -cr "/Applications/DSH Desktop.app"
+  ```
+- If still blocked: System Settings → Privacy & Security → Security → find "DSH Desktop was blocked" and click **Open Anyway**
+
+> Official signing/notarization requires an Apple Developer account ($99/year) and a Developer ID certificate. Once the `APPLE_*` secrets are configured, CI automatically switches to the signed build — no code changes needed.
+
 > Feature introduction: [https://mp.weixin.qq.com/s/1PVow3-HvItfUvSReGt6wQ](https://mp.weixin.qq.com/s/1PVow3-HvItfUvSReGt6wQ) — the latest version keeps iterating; download and try it out.
 
 #### 2. Launch and go
