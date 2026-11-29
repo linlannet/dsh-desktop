@@ -73,15 +73,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Setup macOS signing and notarization
+      - name: Detect macOS signing config
+        id: mac_sign
         if: inputs.platform == 'macos'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$IDENTITY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::APPLE_CERTIFICATE / APPLE_SIGNING_IDENTITY 未配置，将产出未签名 dmg（Gatekeeper 会提示）"
+          fi
+
+      - name: Setup macOS signing and notarization
+        if: inputs.platform == 'macos' && steps.mac_sign.outputs.enabled == 'true'
         run: |
           set -euo pipefail
-          # 未配置 Apple 证书时跳过签名，产出未签名 dmg（用户打开会有 Gatekeeper 提示）
-          if [ -z "${{ secrets.APPLE_CERTIFICATE }}" ] || [ -z "${{ secrets.APPLE_SIGNING_IDENTITY }}" ]; then
-            echo "::warning::APPLE_CERTIFICATE 或 APPLE_SIGNING_IDENTITY 未配置，跳过 macOS 代码签名与公证（将产出未签名 dmg）"
-            exit 0
-          fi
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
@@ -112,16 +121,34 @@ jobs:
       - name: Verify bundled agent JAR
         run: npm run agent:verify
 
-      - name: Build and publish Tauri release
+      # macOS 且 Apple 签名 secrets 齐全：带完整签名/公证环境变量
+      - name: Build and publish Tauri release (signed)
+        if: inputs.platform == 'macos' && steps.mac_sign.outputs.enabled == 'true'
         uses: tauri-apps/tauri-action@v0
         env:
-          # 用 github.token（运行上下文 token）而非 secrets.GITHUB_TOKEN：
-          # 经 reusable workflow 的 secrets: inherit 传递时后者权限可能降级为只读，导致创建 Release 403
           GITHUB_TOKEN: ${{ github.token }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ inputs.release-tag-prefix }}__VERSION__
+          releaseName: 'DSH Desktop v__VERSION__'
+          releaseBody: 'This release bundles the DeepSeek Harness Java runtime and updater artifacts.'
+          releaseDraft: false
+          prerelease: false
+          args: '--target ${{ inputs.target }} --verbose'
+
+      # 非 macOS，或 macOS 但未配置 Apple 签名：不设置任何 APPLE_* 变量。
+      # tauri 只有看到 APPLE_SIGNING_IDENTITY 才会触发 codesign；空字符串会触发"空 identity 签名"报错，
+      # 因此这里必须完全省略该环境变量，而非传空值。
+      - name: Build and publish Tauri release (unsigned)
+        if: inputs.platform != 'macos' || steps.mac_sign.outputs.enabled != 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # linuxdeploy 扫描 JRE .so 时需要定位 libjvm.so（位于 runtime/lib/server/）

@@ -22,7 +22,8 @@
 - `tests/unit/h5_smoke.test.ts`：`dist/index.html` 缺失时跳过断言而非报 ENOENT，使干净 checkout / CI（未先 build）也能跑通单测；已 build 时仍执行"无绝对路径引用"门禁
 - `package.json` agent 脚本跨平台化：`agent:build`/`agent:copy`/`agent:verify` 从 POSIX shell（`cd "${VAR:-...}"` / `cp` / glob / `test -f`）改为 `node scripts/agent.mjs`，修复 Windows CI 上 "The filename, directory name, or volume label syntax is incorrect" 报错（Windows 下经 `cmd.exe /c mvn` 执行，规避 `spawnSync .cmd` EINVAL）
 - `scripts/prepare-runtime.mjs`：Linux runtime 生成后对所有 `.so` 用 patchelf 设置 `$ORIGIN` 自包含 rpath；`build-desktop.yml` 给 tauri build 加 `LD_LIBRARY_PATH` 指向 `runtime/lib` 与 `runtime/lib/server`，修复 Linux AppImage 打包时 linuxdeploy 找不到 `libjvm.so`
-- `build-desktop.yml` macOS 签名：keychain 搜索列表从「整表替换」改为「保留 login keychain 并把自定义 keychain 置前」，并在 codesign 前重新 unlock，修复 "The specified item could not be found in the keychain"
+- `build-desktop.yml` macOS 签名：keychain 搜索列表从「整表替换」改为「保留 login keychain 并把自定义 keychain 置前」，并在 codesign 前重新 unlock
+- `build-desktop.yml`：新增 `Detect macOS signing config` 探测步骤，build 拆成 signed/unsigned 两个互斥步骤——未配置 Apple 签名 secrets 时**完全不设置** `APPLE_SIGNING_IDENTITY`（而非传空串），修复 `Signing with identity ""` / `codesign -s （空）` 导致的 "The specified item could not be found in the keychain"
 - Harness 品牌与 LOGO：以 `resources/harness.png` 为唯一图标源，更新 desktop 全套 56 个图标（32/64/128/256/512/1024、Square/StoreLogo、iOS 18、Android 15、`icon.ico`/`icon.icns`、`icon-white`、`tray-icon`、`logo.svg`），并同步 mobile 57 个文件、Harmony 4 张（`app_icon`×2、`startIcon`、H5 `dsh-icon`）与 `public/dsh-icon.png`
 - 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 
