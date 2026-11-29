@@ -738,6 +738,12 @@ function messagesFromPayload(payload: unknown): ConversationMessage[] | null {
   ));
 }
 
+function is_mobile_shell(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod|Android/i.test(ua);
+}
+
 export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [activeView, setActiveView] = useState<WorkspaceView>("conversation");
@@ -1803,6 +1809,13 @@ export default function App() {
   }, [reasoningEffort]);
 
   const connectService = useCallback(async (focusModelsIfEmpty = false) => {
+    if (is_mobile_shell()) {
+      setServiceStatus("stopped");
+      setServiceError("");
+      setServiceBoot({ stage: "移动端不内嵌智能体服务，请连接远程服务", progress: 100 });
+      setDismissedBoot(true);
+      return;
+    }
     setServiceStatus("starting");
     setServiceError("");
     setDismissedBoot(false);
