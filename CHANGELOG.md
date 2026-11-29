@@ -21,6 +21,7 @@
 - `scripts/prepare-runtime.mjs`：macOS 下生成 runtime 后对只读 legal 文件先 `chmod u+w` 再尝试清 xattr，并删除 `target/debug|release/agent` 旧副本
 - `src-tauri/build.rs`：macOS 下每次构建前用 `CARGO_MANIFEST_DIR` 定位 `target/{debug,release}/agent` 并删除旧副本——`npm run tauri dev` 不跑 `prepare-runtime`，此层保证 dev/release 均无 "Permission denied (os error 13)"（根因是 target 下旧副本含 444 只读文件与 `com.apple.provenance` xattr，`fs::copy` 覆盖失败）
 - 深链 `dsh://`：补齐 Rust 侧——`Cargo.toml` 加 `tauri-plugin-deep-link`、`lib.rs` 注册插件、`capabilities/default.json` 加 `deep-link:default`、`tauri.conf.json` 的 `plugins.deep-link.desktop.schemes` 声明 `dsh`；与前端 `src/lib/deeplink.ts` + `App.tsx` 的 `onOpenUrl` 监听配对，敏感参数（token/secret 等）由 `parse_deeplink` 拒绝
+- 依赖稳定性：定位"构建一会儿好一会儿坏"根因——shell 的 `NODE_ENV=production` 让 `npm install/ci` 跳过 devDependencies（tsc/vite/vitest/tauri CLI 缺失）。`scripts/tauri-build-here.sh` 显式 `unset NODE_ENV` + `npm_config_include=dev` 并在构建前自检 bin；新增 `npm run check:deps` 诊断命令。完整验证：`npm run tauri dev` Vite 启动 + Cargo 编译 + 应用运行全通过
 - 设置页侧栏三个入口图标去重：插件换成 16px 可辨的清晰拼图块，连接器新增 `ConnectorIcon`（双节点链路，原复用拼图），移动设备新增 `MobileDeviceIcon`（手机轮廓，原复用设置齿轮/太阳图标）
 - `tests/unit/h5_smoke.test.ts`：`dist/index.html` 缺失时跳过断言而非报 ENOENT，使干净 checkout / CI（未先 build）也能跑通单测；已 build 时仍执行"无绝对路径引用"门禁
 - `package.json` agent 脚本跨平台化：`agent:build`/`agent:copy`/`agent:verify` 从 POSIX shell（`cd "${VAR:-...}"` / `cp` / glob / `test -f`）改为 `node scripts/agent.mjs`，修复 Windows CI 上 "The filename, directory name, or volume label syntax is incorrect" 报错（Windows 下经 `cmd.exe /c mvn` 执行，规避 `spawnSync .cmd` EINVAL）

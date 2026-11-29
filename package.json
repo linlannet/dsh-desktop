@@ -37,6 +37,7 @@
     "agent:prepare": "npm run agent:build && npm run agent:copy && npm run agent:runtime",
     "agent:verify": "node scripts/agent.mjs verify",
     "check:boundary": "node scripts/check_platform_boundary.mjs",
+    "check:deps": "node -e \"const fs=require('fs');const b=['tsc','vite','vitest','tauri'];const m=b.filter(x=>!fs.existsSync('node_modules/.bin/'+x));if(m.length){console.error('Missing devDependencies bins:',m.join(', '),'— run: NODE_ENV=development npm install');process.exit(1)}console.log('devDependencies OK')\"",
     "test": "vitest run --config tests/unit/vitest.config.ts",
     "test:watch": "vitest --config tests/unit/vitest.config.ts"
   },
