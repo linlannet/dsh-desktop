@@ -16,6 +16,7 @@ import RoomCollaborationView from "./components/RoomCollaborationView";
 import ArtifactPreview from "./components/ArtifactPreview";
 import RightDock, { DockTabBar } from "./components/RightDock";
 import { FilePreview, type CodeSnippet } from "./components/FilePreview";
+import { parse_deeplink } from "./lib/deeplink";
 import { ArrowLeftIcon, PlusIcon, RefreshIcon, UsersIcon } from "./components/icons";
 import { stripHiddenContext, truncateSessionTitle, visibleUserMessage } from "./lib/text";
 import { cleanupExpiredEmisSession, restoreEmisSession } from "./lib/emis-oidc";
@@ -844,6 +845,32 @@ export default function App() {
   // 最近一次的面板级 Tab（collab/info）：关闭产物/文件 Tab 后回退到这里，而不是把 Dock 收光
   const lastPanelTabRef = useRef<string>("collab");
   useEffect(() => install_keyboard_inset(), []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    const handle = (url: string) => {
+      try {
+        const target = parse_deeplink(url);
+        sessionStorage.setItem("dsh-deeplink", JSON.stringify(target));
+        setSettingsSection("service");
+        setActiveView("settings");
+        console.info(`深链已接受：route=${target.route}`);
+      } catch (cause) {
+        console.warn(`深链已拒绝：${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    };
+    void (async () => {
+      try {
+        const { getCurrent, onOpenUrl } = await import("@tauri-apps/plugin-deep-link");
+        const current = await getCurrent();
+        current?.forEach(handle);
+        unlisten = await onOpenUrl((urls) => urls.forEach(handle));
+      } catch {
+        // 浏览器或未声明 scheme 的环境忽略
+      }
+    })();
+    return () => unlisten?.();
+  }, []);
 
   useEffect(() => {
     if (activeDockTab === "collab" || activeDockTab === "info") {
