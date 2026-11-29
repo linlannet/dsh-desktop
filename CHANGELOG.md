@@ -18,7 +18,8 @@
 - LOGO 统一为纯 LL（去掉 HARNESS 文字）：以 `resources/logo-source.png` 为唯一源，用 `npx tauri icon` 派生 desktop 全套图标（macOS icns/ico/32/64/128/256/512、Windows Square/StoreLogo、iOS 18 个、Android 5×3）；托盘图标单独生成黑色 LL 模板（256px = 128pt@2x，`icon_as_template` 自动反色）；前端 `public/dsh-icon.png` 同步并刷新缓存版本 `?v=20261128b`
 - macOS 底部 Dock 图标补齐白色 squircle（超椭圆）底、四周留透明边距（方块占 90%）、LL 占 68%，与其他应用图标的圆角风格一致；仅替换 Dock 相关文件（app-icon/icon/32/64/128/icns），顶部菜单栏托盘与其他平台图标不变
 - `scripts/prepare-runtime.mjs`：优先复用本地 JDK（`DSH_JDK_HOME` / `JAVA_HOME` / macOS `java_home` 自动探测），无本地 JDK 才回退 Adoptium 下载，解决离线构建时 `fetch failed` 超时问题
-- `scripts/prepare-runtime.mjs`：macOS 下生成 runtime 后清理 xattr 并删除 `target/debug|release/agent` 旧副本，根治 tauri build script `fs::copy` 覆盖带 `com.apple.provenance` 文件时报 "Permission denied (os error 13)"（dev/release 均受影响）
+- `scripts/prepare-runtime.mjs`：macOS 下生成 runtime 后对只读 legal 文件先 `chmod u+w` 再尝试清 xattr，并删除 `target/debug|release/agent` 旧副本
+- `src-tauri/build.rs`：macOS 下每次构建前用 `CARGO_MANIFEST_DIR` 定位 `target/{debug,release}/agent` 并删除旧副本——`npm run tauri dev` 不跑 `prepare-runtime`，此层保证 dev/release 均无 "Permission denied (os error 13)"（根因是 target 下旧副本含 444 只读文件与 `com.apple.provenance` xattr，`fs::copy` 覆盖失败）
 - 深链 `dsh://`：补齐 Rust 侧——`Cargo.toml` 加 `tauri-plugin-deep-link`、`lib.rs` 注册插件、`capabilities/default.json` 加 `deep-link:default`、`tauri.conf.json` 的 `plugins.deep-link.desktop.schemes` 声明 `dsh`；与前端 `src/lib/deeplink.ts` + `App.tsx` 的 `onOpenUrl` 监听配对，敏感参数（token/secret 等）由 `parse_deeplink` 拒绝
 - 设置页侧栏三个入口图标去重：插件换成 16px 可辨的清晰拼图块，连接器新增 `ConnectorIcon`（双节点链路，原复用拼图），移动设备新增 `MobileDeviceIcon`（手机轮廓，原复用设置齿轮/太阳图标）
 - `tests/unit/h5_smoke.test.ts`：`dist/index.html` 缺失时跳过断言而非报 ENOENT，使干净 checkout / CI（未先 build）也能跑通单测；已 build 时仍执行"无绝对路径引用"门禁

@@ -196,17 +196,19 @@ try {
   }
 
   // macOS: JDK 自带 com.apple.provenance 等 xattr，fs::copy 覆盖 target 下旧副本时会报
-  // "Permission denied (os error 13)"。清源目录 xattr 并删除 target/debug|release/agent 旧副本，
-  // 让 tauri build script 重新复制干净文件。
+  // "Permission denied (os error 13)"。legal/ 下的 LICENSE 是 444 只读，xattr -c 需要写权限，
+  // 所以先加写权限→清 xattr→删除 target 旧副本。
   if (process.platform === "darwin") {
     try {
+      await execFileAsync("chmod", ["-R", "u+w", outputRoot]);
       await execFileAsync("xattr", ["-cr", outputRoot]);
-      console.log("macOS runtime xattr 已清理");
-    } catch { /* xattr 命令不可用则跳过 */ }
+      console.log("macOS runtime xattr 已清理（含只读 legal 文件）");
+    } catch (e) {
+      console.warn("xattr 清理未完全成功：", e.message);
+    }
     const srcTauri = join(process.cwd(), "src-tauri");
     for (const profile of ["debug", "release"]) {
-      const stale = join(srcTauri, "target", profile, "agent");
-      await rm(stale, { recursive: true, force: true });
+      await rm(join(srcTauri, "target", profile, "agent"), { recursive: true, force: true });
     }
     console.log("已清理 target/debug|release/agent 旧副本");
   }
