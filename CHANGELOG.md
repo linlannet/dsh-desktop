@@ -8,8 +8,10 @@
 - 连接器设置（对齐 dsh-java 0.2.3 `ConnectorController`）：设置 → 扩展 → 连接器，展示服务端评估目录与账号状态，支持连接/重新授权、断开、刷新令牌；OAuth 授权用系统浏览器打开，令牌仅存服务端
 - EMIS 企业身份登录：设置 → 系统 → EMIS登录（OIDC 授权码 + PKCE + JWKS 验签），token 只在宿主 HttpSession，桌面端仅存展示身份
 - 登录态跨重启保持：后端签发 HMAC session，桌面端用 Tauri 安全凭据（0600）保存，启动时恢复，并定时清理过期项
+- 智能体运行时新增 `ManagedRust`：Tauri 壳可按需拉起 `dsh-runtime` sidecar（`--bind/--api-key/--data-dir`、stdout ready 行握手、SIGTERM 优雅退出），设置页显示 “Rust Sidecar”；`npm run agent:prepare` 同步打包 `resources/agent/dsh-runtime`
 
 ### 修复
+- 智能体 sidecar 退出兜底：macOS 正常退出（Cmd+Q / `NSRunningApplication.terminate`）可能只触发 `RunEvent::Exit` 而不触发 `ExitRequested`，此前会残留托管进程与 `agent-runtime.json`；现在 `Exit` 时也调用幂等的 `shutdown_runtime`，GUI 冒烟确认 sidecar 收到 SIGTERM、优雅退出且无孤儿进程
 - 连接器 / EMIS登录 / 移动设备 三个设置页样式：改用工程真实存在的样式类（`set-row` / `status-chip` / `settings-mode-tab` / `account-msg` 等），新增专用 CSS 类（`.conn-*` / `.emis-*` / `.mob-*`），修复此前借用的 Web 端类名在桌面端无定义导致的排版错乱
 - 连接器品牌头像改为与 Web 端一致的 8 个线性 SVG 图标（飞书/企业微信/钉钉/Notion/Linear/腾讯文档/腾讯会议 + 通用回退）
 - 连接器页 `servicePort` 改为 `serviceTarget: number | ConnectionProfile`，与 `agent-client.ts` 的 `connection_base_url` 解析规则一致（支持远端 profile）；OAuth 授权地址兼容相对 URL（以服务端 base URL 解析）
@@ -34,6 +36,7 @@
 - 文档归档：`docs/0.2.3/` 新增 spec/design/tasks/release，归档连接器与 EMIS 指南及图标预览
 
 ### 变更
+- 智能体运行时选择（跨仓协同）：Managed 默认仍为内嵌 Java JAR——连接器 / EMIS / Bot / 数字人由 dsh-java 实现；`DSH_AGENT_RUNTIME=rust` 或 `DSH_RUST_BIN` 可显式启用 Rust sidecar，Java 运行时 / JAR 缺失时自动回退 Rust
 - 版本声明对齐 dsh-java 0.2.3：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`README` badge、`UI_BUILD_ID`、`UpdateStatusBadge` 默认版本统一至 0.2.3
 - 底部账号入口只由"开启登录入口"开关控制，消除重复入口；开启后未登录可走 OIDC 登录，已登录显示当前人员
 - 工程更名：`dsh-java-desktop` → `dsh-desktop`（仅工程与文档标识；Bundle ID `net.linlan.desktop`、数据目录、更新通道不变）
@@ -44,6 +47,7 @@
 - 界面品牌文案（`DSH Java Desktop` / `DSH Java Mobile`）本版暂缓替换，仅落地工程名与 LOGO/图标
 - Harmony 图标沿用 128×128，上架高清版待确认后升 512/1024
 - 图标已校验 md5 与尺寸；前端 `npm run build`/`npm test` 与连接器/登录/重启回归待安装依赖与后端环境后执行
+- Rust sidecar 模型配置沿用 spawn 时环境变量（`DSH_MODEL` / `DEEPSEEK_API_KEY`），模型设置页切换需重启 sidecar；Managed Rust 端到端冒烟已完成（`tests/evidence/gui-managed-rust-smoke.json`）
 
 ## [0.2.2] - 2026-11-04
 

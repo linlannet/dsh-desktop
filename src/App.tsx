@@ -17,9 +17,13 @@ import ArtifactPreview from "./components/ArtifactPreview";
 import RightDock, { DockTabBar } from "./components/RightDock";
 import { FilePreview, type CodeSnippet } from "./components/FilePreview";
 import { parse_deeplink } from "./lib/deeplink";
+import MobileTabBar, { type mobile_tab } from "./components/mobile/MobileTabBar";
+import MobileNavBar from "./components/mobile/MobileNavBar";
+import MobileSessionList from "./components/mobile/MobileSessionList";
+import MobileSettingsList from "./components/mobile/MobileSettingsList";
 import { ArrowLeftIcon, PlusIcon, RefreshIcon, UsersIcon } from "./components/icons";
 import { stripHiddenContext, truncateSessionTitle, visibleUserMessage } from "./lib/text";
-import { cleanupExpiredEmisSession, restoreEmisSession } from "./lib/emis-oidc";
+import { cleanupExpiredEmisSession, loadEmisIdentity, restoreEmisSession } from "./lib/emis-oidc";
 import { playCompletionSound, unlockAudio } from "./lib/sound";
 import {
   activateModelSetting,
@@ -64,6 +68,18 @@ import {
   type ServerRoomView,
 } from "./lib/digital-human-client";
 import { setLocalApiKey } from "./lib/http";
+import {
+  get_active_connection_id,
+  get_connection,
+  list_connections,
+  save_connection,
+  set_active_connection_id,
+} from "./platform/connection_store";
+import {
+  get_remote_base_url,
+  set_remote_base_url,
+  type ConnectionProfile,
+} from "./platform/connection";
 import type {
   AgentServiceState,
   ApprovalMode,
@@ -752,6 +768,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const [service, setService] = useState<AgentServiceState | null>(null);
+  const [remoteBaseUrl, setRemoteBaseUrl] = useState<string | null>(() => get_remote_base_url());
   const [serviceStatus, setServiceStatus] = useState<"checking" | "stopped" | "running" | "starting">("checking");
   const [serviceBoot, setServiceBoot] = useState<{ stage: string; progress: number }>({ stage: "正在检查智能体服务状态", progress: 6 });
   const [dismissedBoot, setDismissedBoot] = useState(false);
@@ -772,6 +789,11 @@ export default function App() {
   // 未读会话（存所有别名 id → "done" | "error"）：运行结束后用户没在看的会话，
   // 侧边栏会话行显示未读圆点，点开或窗口聚焦回该会话时清除
   const [unreadSessions, setUnreadSessions] = useState<Record<string, "done" | "error">>(readUnreadSessions);
+  const [mobileTab, setMobileTab] = useState<mobile_tab>("conversation");
+  const [mobileSettingsRoot, setMobileSettingsRoot] = useState(true);
+  const [mobileListVisible, setMobileListVisible] = useState(true);
+  const [identity, setIdentity] = useState(() => loadEmisIdentity());
+  const [mobileDetailActions, setMobileDetailActions] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState(() => storage_get("dsh-active-session-id") || newSessionId());
   const [messages, setMessages] = useState<ConversationMessage[]>(() => readSessionMessages(storage_get("dsh-active-session-id") || ""));
   const [approvals, setApprovals] = useState<RuntimeApproval[]>([]);
@@ -858,6 +880,23 @@ export default function App() {
       try {
         const target = parse_deeplink(url);
         sessionStorage.setItem("dsh-deeplink", JSON.stringify(target));
+        if (target.route === "tab") {
+          const tab = target.params.name === "digital-humans" ? "digital-humans" : target.params.name === "settings" ? "settings" : "conversation";
+          setMobileTab(tab);
+          if (tab === "digital-humans") {
+            setActiveView("digital-humans");
+            if (!digitalHumansLoaded) void refreshDigitalHumans(port);
+          } else if (tab === "settings") {
+            setMobileSettingsRoot(true);
+            setActiveView("settings");
+          } else {
+            setActiveView("conversation");
+          }
+          console.info(`深链已切换 Tab：${tab}`);
+          return;
+        }
+        setMobileTab("settings");
+        setMobileSettingsRoot(false);
         setSettingsSection("service");
         setActiveView("settings");
         console.info(`深链已接受：route=${target.route}`);
@@ -945,6 +984,12 @@ export default function App() {
     }, 10 * 60 * 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [serviceReady]);
+
+  useEffect(() => {
+    const sync = () => setIdentity(loadEmisIdentity());
+    window.addEventListener("dsh-auth-changed", sync);
+    return () => window.removeEventListener("dsh-auth-changed", sync);
+  }, []);
 
   useEffect(() => {
     storage_set("dsh-sidebar-collapsed", sidebarCollapsed ? "1" : "0");
@@ -1810,9 +1855,62 @@ export default function App() {
 
   const connectService = useCallback(async (focusModelsIfEmpty = false) => {
     if (is_mobile_shell()) {
-      setServiceStatus("stopped");
-      setServiceError("");
-      setServiceBoot({ stage: "移动端不内嵌智能体服务，请连接远程服务", progress: 100 });
+      const active_id = get_active_connection_id();
+      let profile = (active_id ? get_connection(active_id) : null) ?? list_connections()[0] ?? null;
+      if (!profile && (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")) {
+        profile = {
+          id: "remote:dev",
+          name: "本机开发服务",
+          channel: "LOCAL",
+          base_url: "http://127.0.0.1:8090",
+          auth_mode: "NONE",
+          credential_ref: null,
+          last_status: "unknown",
+          last_used_at: null,
+        };
+      }
+      if (!profile) {
+        setServiceStatus("stopped");
+        setServiceError("移动端需要先配置远程智能体服务");
+        setServiceBoot({ stage: "请先在设置 → 服务中配置远程服务地址", progress: 100 });
+        setSettingsSection("service");
+        setActiveView("settings");
+        setDismissedBoot(true);
+        return;
+      }
+      setServiceStatus("starting");
+      setRemoteBaseUrl(profile.base_url);
+      set_remote_base_url(profile.base_url);
+      try {
+        const key = profile.credential_ref
+          ? await native_invoke<string | null>("read_credential", { credentialRef: profile.credential_ref })
+          : null;
+        setLocalApiKey(key);
+        const remote_state: AgentServiceState = {
+          status: "running",
+          port: 1,
+          jarPath: null,
+          message: `远程服务 ${profile.base_url}`,
+          runtimeStatus: "ready",
+          runtimeSource: null,
+          javaPath: null,
+          javaVersion: null,
+          apiKey: key,
+        };
+        setService(remote_state);
+        setServiceBoot({ stage: "正在连接远程智能体服务", progress: 45 });
+        await waitForService(1, 15_000, () => undefined);
+        setServiceBoot({ stage: "正在加载工作区数据", progress: 96 });
+        setServiceStatus("running");
+        setServiceError("");
+        await loadWorkspaceData(1, focusModelsIfEmpty);
+      } catch (caught) {
+        setServiceStatus("stopped");
+        setServiceError(caught instanceof Error ? caught.message : String(caught));
+        setServiceBoot({ stage: "远程服务不可达，请检查地址与网络", progress: 100 });
+        setSettingsSection("service");
+        setActiveView("settings");
+      }
       setDismissedBoot(true);
       return;
     }
@@ -1842,7 +1940,7 @@ export default function App() {
 
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          setServiceBoot({ stage: "正在检查 Java Runtime 并定位智能体 JAR", progress: 14 });
+          setServiceBoot({ stage: "正在定位智能体运行时（Rust sidecar / Java JAR）", progress: 14 });
           const state = await native_invoke<AgentServiceState>("start_agent");
           if (!state.port) throw new Error(state.message || "服务启动失败");
           setService(state);
@@ -1850,7 +1948,7 @@ export default function App() {
           setServiceBoot({ stage: "智能体进程已拉起，正在等待服务就绪", progress: 30 });
           await waitForService(state.port, 45_000, (elapsed, timeout) => {
             setServiceBoot({
-              stage: "正在等待智能体服务接口就绪（Spring Boot 启动中）",
+              stage: "正在等待智能体服务接口就绪（运行时启动中）",
               progress: Math.min(92, 30 + Math.round((elapsed / timeout) * 62)),
             });
           });
@@ -1875,6 +1973,88 @@ export default function App() {
     setServiceError(lastError);
     setServiceBoot({ stage: "智能体服务未能就绪", progress: 100 });
   }, [loadWorkspaceData]);
+
+  const save_remote_connection = useCallback(async (base_url: string, api_key: string): Promise<boolean> => {
+    const trimmed = base_url.trim().replace(/\/+$/, "");
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      setError("远程服务地址不是合法 URL");
+      return false;
+    }
+    const is_local_http = parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
+    if (parsed.protocol !== "https:" && !is_local_http) {
+      setError("远程服务需使用 https://，本机调试可用 http://127.0.0.1");
+      return false;
+    }
+    const secret = api_key.trim();
+    const credential_ref = secret ? "dsh-remote-default" : null;
+    const profile: ConnectionProfile = {
+      id: "remote:default",
+      name: "远程服务",
+      channel: parsed.protocol === "https:" ? "HTTPS" : "LOCAL",
+      base_url: trimmed,
+      auth_mode: credential_ref ? "API_KEY" : "NONE",
+      credential_ref,
+      last_status: "unknown",
+      last_used_at: new Date().toISOString(),
+    };
+    const saved = save_connection(profile);
+    if (!saved.ok) {
+      setError(saved.error || "保存远程连接失败");
+      return false;
+    }
+    set_active_connection_id(profile.id);
+    try {
+      if (credential_ref) {
+        await native_invoke("save_credential", { credentialRef: credential_ref, secret });
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return false;
+    }
+    setRemoteBaseUrl(trimmed);
+    set_remote_base_url(trimmed);
+    setLocalApiKey(secret || null);
+    setService({
+      status: "running",
+      port: 1,
+      jarPath: null,
+      message: `远程服务 ${trimmed}`,
+      runtimeStatus: "ready",
+      runtimeSource: null,
+      javaPath: null,
+      javaVersion: null,
+      apiKey: secret || null,
+    });
+    setServiceStatus("running");
+    setServiceError("");
+    try {
+      await waitForService(1, 15_000, () => undefined);
+      await loadWorkspaceData(1, true);
+      return true;
+    } catch (caught) {
+      setServiceStatus("stopped");
+      setServiceError(caught instanceof Error ? caught.message : String(caught));
+      return false;
+    }
+  }, [loadWorkspaceData]);
+
+  const handleMobileTab = useCallback((tab: mobile_tab) => {
+    setMobileTab(tab);
+    if (tab === "settings") {
+      setMobileSettingsRoot(true);
+      setActiveView("settings");
+      return;
+    }
+    if (tab === "digital-humans") {
+      setActiveView("digital-humans");
+      if (!digitalHumansLoaded) void refreshDigitalHumans(port);
+      return;
+    }
+    setActiveView("conversation");
+  }, [digitalHumansLoaded, port, refreshDigitalHumans]);
 
   const startService = useCallback(() => {
     if (connectingRef.current) return connectingRef.current;
@@ -3092,7 +3272,10 @@ export default function App() {
   }, [modelDraft, port]);
 
   const submitModel = useCallback(async (): Promise<boolean> => {
-    if (!port) return false;
+    if (!port) {
+      setError("未连接智能体服务：移动端需先配置并连接远程服务，再保存模型");
+      return false;
+    }
     if (!modelDraft.displayName.trim()) {
       setError("请填写渠道名称");
       return false;
@@ -3602,6 +3785,105 @@ export default function App() {
     setEditingProject(project);
   }, []);
 
+  if (is_mobile_shell() && mobileTab === "settings" && mobileSettingsRoot) {
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar large title="我的" />
+        <div className="mobile-scroll">
+          <MobileSettingsList
+            identity={identity}
+            version={UI_BUILD_ID}
+            onOpenSection={(section) => {
+              setSettingsSection(section as SettingsSection);
+              setMobileSettingsRoot(false);
+            }}
+          />
+        </div>
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "conversation" && mobileListVisible) {
+    return (
+      <div className="mobile-shell-root">
+        <div className="mobile-scroll">
+          <MobileSessionList
+            sessions={combinedSessions}
+            pinnedSessionIds={pinnedSessionIds}
+            activeSessionId={activeSessionId ?? undefined}
+            onSelect={(id) => {
+              setMobileListVisible(false);
+              void selectSession(id);
+            }}
+            onNewConversation={() => {
+              selectDefaultWorkspace();
+              setMobileListVisible(false);
+            }}
+          />
+        </div>
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "digital-humans") {
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar
+          large
+          title="数字人"
+          right={
+            <button
+              type="button"
+              className="mobile-nav-btn"
+              aria-label="添加数字人"
+              onClick={() => {
+                setWizardProjectPath("");
+                setWizardOpen(true);
+              }}
+            >
+              ＋
+            </button>
+          }
+        />
+        <div className="mobile-scroll">
+          <DigitalHumanCatalog
+            humans={digitalHumans}
+            loading={!digitalHumansLoaded}
+            selectedId={selectedHumanId}
+            onSelect={setSelectedHumanId}
+            onAdd={() => {
+              setWizardProjectPath("");
+              setWizardOpen(true);
+            }}
+            onChanged={() => void refreshDigitalHumans(port)}
+            port={port}
+            projects={combinedProjects.filter((project) => !project.local || !project.parentPath)}
+          />
+        </div>
+        {wizardOpen ? (
+          <AddDigitalHumanWizard
+            open={wizardOpen}
+            port={port}
+            projectPath={wizardProjectPath || undefined}
+            projectName={wizardProjectPath ? combinedProjects.find((project) => project.path === wizardProjectPath)?.name : undefined}
+            onClose={() => {
+              setWizardOpen(false);
+              setWizardProjectPath("");
+            }}
+            onCreated={(human) => {
+              setDigitalHumans((current) => [...current, human]);
+              setSelectedHumanId(human.id);
+              void refreshDigitalHumans(port);
+            }}
+          />
+        ) : null}
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      </div>
+    );
+  }
+
   if (activeView === "settings") {
     return (
       <div className="standalone-page settings-standalone-page">
@@ -3612,7 +3894,7 @@ export default function App() {
           error={error}
           activeSection={settingsSection}
           onSectionChange={setSettingsSection}
-          onBack={() => setActiveView("conversation")}
+          onBack={() => { if (is_mobile_shell()) setMobileSettingsRoot(true); else setActiveView("conversation"); }}
           approvalMode={approvalMode}
           reasoningEffort={reasoningEffort}
           onApprovalModeChange={setApprovalMode}
@@ -3632,6 +3914,9 @@ export default function App() {
           onEdit={editModel}
           onToggleModel={(model) => void toggleModel(model)}
           onReconnect={() => void startService()}
+          remoteBaseUrl={remoteBaseUrl}
+          mobileShell={is_mobile_shell()}
+          onSaveRemoteConnection={save_remote_connection}
           digitalHumans={digitalHumans}
           digitalHumansLoading={!digitalHumansLoaded}
           digitalHumanProjects={combinedProjects.filter((project) => !project.local || !project.parentPath)}
@@ -3673,7 +3958,7 @@ export default function App() {
     return (
       <div className="standalone-page digital-human-standalone-page">
         <header className="standalone-hero" data-tauri-drag-region>
-          <button className="settings-back" onClick={() => setActiveView("conversation")}>
+          <button className="settings-back" onClick={() => { setMobileTab("conversation"); setActiveView("conversation"); }}>
             <ArrowLeftIcon className="icon-16" />
             <span>返回应用</span>
           </button>
@@ -3773,6 +4058,27 @@ export default function App() {
       {/* 顶部全局操作栏：跨侧栏与主区，右侧承载 协作/信息/产物 Tab。
           三段式布局：左右弹性区夹住标题——空间足时标题保持居中，
           Tab 多时标题先省略号截断、Tab 条带内部滚动，不再盖住标题 */}
+      {is_mobile_shell() ? (
+        <header className="mobile-nav">
+          <button
+            type="button"
+            className="mobile-nav-btn"
+            aria-label="返回会话列表"
+            onClick={() => setMobileListVisible(true)}
+          >
+            ‹
+          </button>
+          <div className="mobile-nav-title">{activeSession?.title || "会话"}</div>
+          <button
+            type="button"
+            className="mobile-nav-btn"
+            aria-label="会话操作"
+            onClick={() => setMobileDetailActions(true)}
+          >
+            •••
+          </button>
+        </header>
+      ) : (
       <header className="app-toolbar" data-tauri-drag-region>
         <button
           type="button"
@@ -3783,7 +4089,10 @@ export default function App() {
           ☰
         </button>
         <div className="app-toolbar-spacer" data-tauri-drag-region />
-        <div className="app-toolbar-title" data-tauri-drag-region>DSH Desktop</div>
+        <div className="app-toolbar-title" data-tauri-drag-region>
+          <img className="app-toolbar-logo" src="/dsh-icon.png" alt="" />
+          <span className="app-toolbar-brand">DSH Desktop</span>
+        </div>
         <div className="app-toolbar-actions-zone" data-tauri-drag-region>
           <div className="app-toolbar-actions">
             <DockTabBar
@@ -3799,10 +4108,47 @@ export default function App() {
           </div>
         </div>
       </header>
+      )}
       {mobileSidebarOpen && (
         <div className="mobile-sidebar-scrim" onClick={() => setMobileSidebarOpen(false)} />
       )}
 
+      {is_mobile_shell() && mobileDetailActions && activeSession ? (
+        <div className="mobile-sheet-scrim" onClick={() => setMobileDetailActions(false)}>
+          <div className="mobile-actions-sheet" onClick={(event) => event.stopPropagation()}>
+            <div className="mobile-sheet-title">会话操作</div>
+            <button
+              type="button"
+              className="mobile-sheet-item"
+              onClick={() => {
+                togglePinSession(activeSession);
+                setMobileDetailActions(false);
+              }}
+            >
+              {pinnedSessionIds.some((id) => [activeSession.sessionId, activeSession.agentId].includes(id))
+                ? "取消置顶"
+                : "置顶会话"}
+            </button>
+            <button
+              type="button"
+              className="mobile-sheet-item danger"
+              onClick={() => {
+                deleteSession(activeSession);
+                setMobileDetailActions(false);
+                setMobileListVisible(true);
+              }}
+            >
+              删除会话
+            </button>
+            <button type="button" className="mobile-sheet-cancel" onClick={() => setMobileDetailActions(false)}>
+              取消
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {is_mobile_shell() ? (
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      ) : null}
       <div className="app-body">
       <Sidebar
         activeView={activeView}
@@ -3830,7 +4176,7 @@ export default function App() {
           setActiveView(view);
         }}
         onSelectDefaultWorkspace={selectDefaultWorkspace}
-        onSelectSession={(id) => { setMobileSidebarOpen(false); void selectSession(id); }}
+        onSelectSession={(id) => { setMobileSidebarOpen(false); setMobileListVisible(false); void selectSession(id); }}
         sessionCustomTitles={customSessionTitles}
         onRenameSession={renameSession}
         onDeleteSession={deleteSession}

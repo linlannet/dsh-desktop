@@ -1,0 +1,119 @@
+{
+  "scenario": "GUI ManagedRust 端到端冒烟（macOS dev 构建）",
+  "at": "2026-11-29T15:49:06.910Z",
+  "build": {
+    "mode": "tauri dev（DSH_AGENT_MODE=managed, DSH_AGENT_RUNTIME=rust, DSH_MODEL=fake）",
+    "version": "0.2.3"
+  },
+  "managedRuntime": {
+    "pid": 72897,
+    "port": 60671,
+    "binary": "src-tauri/target/debug/agent/dsh-runtime",
+    "apiKeyGenerated": true
+  },
+  "conversationAndApproval": {
+    "agentId": "gui-smoke-1795967346828",
+    "eventTypes": [
+      "meta",
+      "step_break",
+      "approval",
+      "step_break",
+      "tool_result",
+      "chunk",
+      "done"
+    ],
+    "approval": {
+      "approvalId": "apv-1795967346886-1",
+      "toolName": "clock"
+    },
+    "resolve": {
+      "status": 200,
+      "verdict": "ALLOW_ONCE"
+    },
+    "done": {
+      "sessionId": "gui-smoke-1795967346828"
+    },
+    "assertions": [
+      {
+        "name": "desktop 已拉起 dsh-runtime（agent-runtime.json 存在且端口可用）",
+        "ok": true,
+        "detail": "pid=72897 port=60671"
+      },
+      {
+        "name": "sidecar 命令行包含 --bind/--data-dir",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "已生成随机 API Key",
+        "ok": true,
+        "detail": "20080996…"
+      },
+      {
+        "name": "受保护端点无 key 返回 401",
+        "ok": true,
+        "detail": "HTTP 401"
+      },
+      {
+        "name": "桌面 SSE 建立成功",
+        "ok": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "name": "收到 meta/chunk 事件",
+        "ok": true,
+        "detail": "meta,step_break,approval,step_break,tool_result,chunk,done"
+      },
+      {
+        "name": "审批挂起产生 approval 事件",
+        "ok": true,
+        "detail": "{\"approvalId\":\"apv-1795967346886-1\",\"arguments\":{},\"policy\":\"GUI smoke: approval required\",\"runId\":\"run-1795967346854-1\",\"toolName\":\"clock\"}"
+      },
+      {
+        "name": "approval 事件 toolName=clock",
+        "ok": true,
+        "detail": "clock"
+      },
+      {
+        "name": "pending 列表可查询且包含该审批",
+        "ok": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "name": "resolve(ALLOW_ONCE) 返回 200",
+        "ok": true,
+        "detail": "HTTP 200 {\"code\":\"00000\",\"info\":\"ok\",\"data\":{\"approvalId\":\"apv-1795967346886-1\",\"status\":\"approved\"}}"
+      },
+      {
+        "name": "批准后 run 继续并产生 tool_result",
+        "ok": true,
+        "detail": "step_break,approval,step_break,tool_result,chunk,done"
+      },
+      {
+        "name": "run 正常收口 done 且带 sessionId",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "done.sessionId = agentId（桌面身份契约）",
+        "ok": true,
+        "detail": "gui-smoke-1795967346828 vs gui-smoke-1795967346828"
+      }
+    ],
+    "pass": true
+  },
+  "quitNoOrphan": {
+    "method": "NSRunningApplication.terminate（等价 Cmd+Q，macOS 正常退出）",
+    "appExitedSeconds": 2,
+    "sidecarSaw": "收到关闭信号（SIGTERM）→ shutdown drain complete",
+    "runtimeRecordRemoved": true,
+    "orphanProcesses": 0,
+    "pass": true
+  },
+  "finding": {
+    "issue": "修复前 macOS 正常退出只触发 RunEvent::Exit、未触发 ExitRequested，sidecar 变孤儿且 agent-runtime.json 残留",
+    "fix": "src-tauri/src/lib.rs 增加 RunEvent::Exit 兜底调用 shutdown_runtime（幂等）",
+    "verified": true
+  },
+  "screenshot": "tests/evidence/gui-managed-rust-smoke.png"
+}

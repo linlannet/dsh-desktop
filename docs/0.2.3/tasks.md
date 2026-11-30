@@ -2,9 +2,9 @@
 
 > 版本：`0.2.3` | 基线：`0.2.2` | 完成状态：`[x]` 已完成；`[ ]` 待办/待验证
 >
-> **任务统计**：40 条已完成，5 条待办/待验证（构建、单测、手工回归、品牌文案、Harmony 高清）。
+> **任务统计**：47 条已完成，6 条待办/待验证（构建、单测、手工回归、品牌文案、Harmony 高清、Rust 模型配置）。
 >
-> 覆盖：`spec.md` §5.1–§5.8、`design.md` 第二章与第三章。
+> 覆盖：`spec.md` §5.1–§5.8、`design.md` 第二章与第三章；智能体运行时协同见第 8 节。
 
 ---
 
@@ -83,7 +83,23 @@
 - [x] 连接器 / EMIS 指南归档同目录；验收：`connectors-0.2.3-guide.md`、`emis-oidc-desktop-guide.md`
 - [x] `CHANGELOG.md` 0.2.3 段补更名/品牌/图标/文档；验收：条目完整
 
-## 8. 验证
+## 8. 智能体运行时：Rust sidecar 协同
+
+> 依赖：dsh-rust 0.2.3 sidecar 契约（`--bind/--api-key/--data-dir`、ready 行、SIGTERM）｜ 状态：代码与打包已完成，端到端待 GUI 环境
+>
+> 跨仓决策：桌面 0.2.3 的连接器 / EMIS / Bot / 数字人能力由 dsh-java 实现，**Managed 默认仍走内嵌 Java JAR**；Rust sidecar 作为可选或“无 Java 环境”回退，避免默认切换导致上述功能降级。
+
+- [x] `RuntimeHandle::ManagedRust`：`child / runtime_path / binary_path`，与 Managed(Java)、External 并存 —— `src-tauri/src/lib.rs`
+- [x] 运行时选择：External 优先；`DSH_AGENT_RUNTIME=java|rust|auto`（默认 auto=Java 优先）；`DSH_RUST_BIN` / `DSH_AGENT_JAR` 可显式选择；Java 不可用时自动回退 Rust
+- [x] 拉起握手：空闲端口 + 随机 `X-API-Key` + `dsh-runtime --bind/--api-key/--data-dir`；stdout 首行 ready（5s）超时回退 `/api/harness/config/effective` 轮询
+- [x] 生命周期：SIGTERM ≤10s 优雅退出 → SIGKILL 兜底；`agent-runtime.json` 持久化与重启清理；`probe_pid` 识别 `dsh-runtime`
+- [x] 打包：`resources/agent/dsh-runtime` 资源映射；`npm run agent:rust` 随 `agent:prepare` 拷贝目标平台二进制（统一去 `.exe`）
+- [x] 设置页：`runtimeSource=rust-managed` 显示 “Rust Sidecar”，程序/运行时行文案不再写死 JAR / Java
+- [x] Managed Rust 端到端冒烟：dev 构建以 `DSH_AGENT_MODE=managed` + `DSH_AGENT_RUNTIME=rust` 启动，桌面拉起 sidecar → 对话 → `clock` 审批挂起 → `ALLOW_ONCE` 恢复 → `done`；退出后 sidecar 收到 SIGTERM 且无孤儿进程。证据：`tests/evidence/gui-managed-rust-smoke.json` / `.png`
+- [x] 退出兜底：macOS 正常退出只触发 `RunEvent::Exit`、不触发 `ExitRequested`，`Exit` 时同样调用幂等的 `shutdown_runtime`，避免 sidecar 孤儿与运行记录残留
+- [ ] Rust sidecar 模型配置：本版沿用 spawn 时环境变量（`DSH_MODEL` / `DEEPSEEK_API_KEY`），桌面模型设置页切换需重启 sidecar
+
+## 9. 验证
 
 > 依赖：环境与后端 ｜ 状态：部分完成
 

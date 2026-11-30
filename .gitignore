@@ -9,6 +9,7 @@ src-tauri/gen/schemas/
 src-tauri/updater.key
 resources/agent/*.log
 resources/agent/dsh-java-app.jar
+resources/agent/dsh-runtime
 resources/agent/runtime/*
 !resources/agent/runtime/.gitkeep
 data/

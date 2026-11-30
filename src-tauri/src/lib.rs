@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -82,17 +82,24 @@ struct GitChangedFile {
 struct AgentRuntimeRecord {
     pid: u32,
     port: u16,
+    /// 智能体可执行文件路径：Java 模式为 JAR，Rust 模式为 dsh-runtime 二进制。
     jar_path: String,
 }
 
 /// 智能体进程句柄。
-/// Managed = 由桌面壳拉起的内嵌 JAR（H2 standalone）；
+/// Managed = 由桌面壳拉起的内嵌 JAR（H2 standalone，旧链路，保留兼容）；
+/// ManagedRust = 由桌面壳拉起的 dsh-runtime sidecar（0.2.3 推荐路径，不依赖 Java）；
 /// External = 复用外部已启动的服务（例如手动以 MySQL profile 跑在 8090 的实例），壳不再托管进程。
 enum RuntimeHandle {
     Managed {
         child: Child,
         runtime_path: PathBuf,
         java_runtime: JavaRuntime,
+    },
+    ManagedRust {
+        child: Child,
+        runtime_path: PathBuf,
+        binary_path: PathBuf,
     },
     External {
         base_url: String,
@@ -126,13 +133,36 @@ struct RuntimeCheck {
     runtime: Option<JavaRuntime>,
 }
 
+/// 停止托管子进程：先 SIGTERM 等待 ≤10s 优雅退出，再 SIGKILL 兜底。
+/// dsh-runtime 收到 SIGTERM 会停监督器、停插件宿主、排空在途 run 后 exit 0；
+/// Java JAR 同样支持优雅关闭。兜底强杀确保不留下孤儿进程。
+fn stop_child(mut child: Child) {
+    let pid = child.id();
+    terminate_pid(pid);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
+            // 查询失败也走兜底强杀，避免进程残留
+            _ => break,
+        }
+    }
+    force_kill_pid(pid);
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 impl Drop for AgentRuntimeState {
     fn drop(&mut self) {
         if let Some(runtime) = self.0.get_mut().unwrap().take() {
-            if let RuntimeHandle::Managed { mut child, runtime_path, .. } = runtime.handle {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = fs::remove_file(runtime_path);
+            match runtime.handle {
+                RuntimeHandle::Managed { child, runtime_path, .. }
+                | RuntimeHandle::ManagedRust { child, runtime_path, .. } => {
+                    stop_child(child);
+                    let _ = fs::remove_file(runtime_path);
+                }
+                RuntimeHandle::External { .. } => {}
             }
         }
     }
@@ -142,10 +172,13 @@ fn shutdown_runtime(state: &AgentRuntimeState) {
     let mut guard = state.0.lock().unwrap();
     if let Some(runtime) = guard.take() {
         // External 模式只断开连接，不终止外部进程（那是用户自己启动的服务）
-        if let RuntimeHandle::Managed { mut child, runtime_path, .. } = runtime.handle {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = fs::remove_file(runtime_path);
+        match runtime.handle {
+            RuntimeHandle::Managed { child, runtime_path, .. }
+            | RuntimeHandle::ManagedRust { child, runtime_path, .. } => {
+                stop_child(child);
+                let _ = fs::remove_file(runtime_path);
+            }
+            RuntimeHandle::External { .. } => {}
         }
     }
 }
@@ -216,6 +249,7 @@ fn probe_pid(pid: u32) -> PidProbe {
                 }
                 let ours = command.contains("dsh-java-app")
                     || command.contains("dsh-java")
+                    || command.contains("dsh-runtime")
                     || command.ends_with("java");
                 if ours {
                     PidProbe::Ours
@@ -238,7 +272,7 @@ fn probe_pid(pid: u32) -> PidProbe {
                 if !text.contains(&pid.to_string()) {
                     return PidProbe::Gone;
                 }
-                let ours = text.contains("java");
+                let ours = text.contains("java") || text.contains("dsh-runtime");
                 if ours {
                     PidProbe::Ours
                 } else {
@@ -400,6 +434,17 @@ fn running_state(runtime: &AgentRuntime, message: String) -> ServiceState {
             runtime_source: Some(java_runtime.source.clone()),
             java_path: Some(java_runtime.path.display().to_string()),
             java_version: Some(java_runtime.version.clone()),
+            api_key: runtime.api_key.clone(),
+        },
+        RuntimeHandle::ManagedRust { binary_path, .. } => ServiceState {
+            status: "running".to_string(),
+            port: Some(runtime.port),
+            jar_path: Some(binary_path.display().to_string()),
+            message,
+            runtime_status: "ready".to_string(),
+            runtime_source: Some("rust-managed".to_string()),
+            java_path: None,
+            java_version: None,
             api_key: runtime.api_key.clone(),
         },
         RuntimeHandle::External { .. } => ServiceState {
@@ -640,26 +685,258 @@ fn generate_api_key() -> Result<String, String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn service_snapshot(app: &tauri::AppHandle, state: &State<AgentRuntimeState>) -> ServiceState {
-    let mut guard = state.0.lock().unwrap();
-    // External 模式没有托管子进程，不做退出探测
-    let mut exited: Option<(std::process::ExitStatus, u16, Option<String>, Option<PathBuf>)> = None;
-    if let Some(runtime) = guard.as_mut() {
-        if let RuntimeHandle::Managed { child, runtime_path, .. } = &mut runtime.handle {
-            if let Ok(Some(exit_status)) = child.try_wait() {
-                exited = Some((
-                    exit_status,
-                    runtime.port,
-                    runtime.jar_path.as_ref().map(|p| p.display().to_string()),
-                    Some(runtime_path.clone()),
-                ));
+/// dsh-runtime sidecar 文件名。
+/// 打包统一去掉扩展名（Windows 也能按完整路径直接执行），避免跨平台资源映射差异。
+fn rust_runtime_name() -> &'static str {
+    "dsh-runtime"
+}
+
+/// 定位 Rust sidecar 可执行文件：
+/// 1) `DSH_RUST_BIN` 显式指定（路径无效直接报错，避免静默回退 Java 掩盖配置问题）；
+/// 2) 打包资源 `agent/dsh-runtime`（兼容带 `.exe` 的历史布局）；
+/// 3) 开发态 `dsh-rust/target/{release,debug}/dsh-runtime`。
+fn locate_rust_runtime(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
+    if let Ok(raw) = std::env::var("DSH_RUST_BIN") {
+        let raw = raw.trim();
+        if !raw.is_empty() {
+            let path = PathBuf::from(raw);
+            return if path.is_file() {
+                Ok(Some(path))
+            } else {
+                Err(format!("DSH_RUST_BIN 指向的文件不存在：{}", path.display()))
+            };
+        }
+    }
+
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        for name in [rust_runtime_name().to_string(), format!("{}.exe", rust_runtime_name())] {
+            let path = resource_dir.join("agent").join(name);
+            if path.is_file() {
+                return Ok(Some(path));
             }
         }
     }
-    if let Some((exit_status, port, jar_path, runtime_path)) = exited {
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    for profile in ["release", "debug"] {
+        let candidate = manifest_dir
+            .join("../../dsh-rust/target")
+            .join(profile)
+            .join(rust_runtime_name());
+        if candidate.is_file() {
+            return Ok(Some(candidate));
+        }
+    }
+
+    Ok(None)
+}
+
+/// 读取 sidecar stdout 的 ready 行（5s 超时）。
+/// 读到后由后台线程继续排空 stdout，防止 sidecar 后续写入时管道写满阻塞。
+fn wait_ready_line(child: &mut Child) -> Option<String> {
+    use std::io::{BufRead, BufReader};
+
+    let stdout = child.stdout.take()?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(read) if read > 0 => {
+                let _ = sender.send(line);
+            }
+            // stdout 立即 EOF：子进程启动失败或未输出 ready，交由调用方回退轮询
+            _ => return,
+        }
+        let mut sink = String::new();
+        while matches!(reader.read_line(&mut sink), Ok(read) if read > 0) {
+            sink.clear();
+        }
+    });
+    receiver
+        .recv_timeout(Duration::from_secs(5))
+        .ok()
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+}
+
+/// 从 ready 行解析实际监听端口；非法行返回 None（调用方回退 HTTP 轮询）。
+fn parse_ready_port(line: &str) -> Option<u16> {
+    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    if value.get("event").and_then(|event| event.as_str()) != Some("ready") {
+        return None;
+    }
+    value
+        .get("port")
+        .and_then(|port| port.as_u64())
+        .and_then(|port| u16::try_from(port).ok())
+}
+
+/// 最小 HTTP 探测：GET 指定路径返回 2xx 即视为就绪（不引入额外 HTTP 依赖）。
+fn http_probe_ok(host: &str, port: u16, path: &str) -> bool {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+
+    let Ok(mut addrs) = (host, port).to_socket_addrs() else {
+        return false;
+    };
+    let Some(addr) = addrs.next() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buffer = [0u8; 64];
+    match stream.read(&mut buffer) {
+        Ok(read) if read > 0 => {
+            let head = String::from_utf8_lossy(&buffer[..read]);
+            head.starts_with("HTTP/1.1 2") || head.starts_with("HTTP/1.0 2")
+        }
+        _ => false,
+    }
+}
+
+/// 拉起 dsh-runtime sidecar（ManagedRust）。
+/// 流程：选空闲端口 → 生成随机 key → spawn `--bind/--api-key/--data-dir`
+/// → 读 stdout ready 行（5s 超时回退轮询 config/effective）→ 持久化运行记录。
+fn start_rust_managed(
+    binary_path: PathBuf,
+    data_dir: &Path,
+    runtime_path: &Path,
+) -> Result<AgentRuntime, String> {
+    let port = find_free_port()?;
+    let log_dir = data_dir.join("logs");
+    fs::create_dir_all(&log_dir).map_err(|error| format!("创建日志目录失败：{error}"))?;
+    let log_file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_dir.join("agent-rust.log"))
+        .map_err(|error| format!("打开日志文件失败：{error}"))?;
+
+    // 与 Java 模式一致：随机 key 失败时降级为无鉴权，保证仍可用。
+    let api_key = match generate_api_key() {
+        Ok(key) => Some(key),
+        Err(error) => {
+            eprintln!("[agent-runtime] {error}，本次以无鉴权模式启动");
+            None
+        }
+    };
+
+    // 就绪行必须留在 stdout，因此 stdout 走管道、日志只接 stderr。
+    let mut command = Command::new(&binary_path);
+    command
+        .arg("--bind")
+        .arg(format!("127.0.0.1:{port}"))
+        .arg("--data-dir")
+        .arg(data_dir)
+        .current_dir(data_dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::from(log_file));
+    if let Some(key) = &api_key {
+        command.arg("--api-key").arg(key);
+    }
+
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("启动 dsh-runtime 失败（{}）：{error}", binary_path.display()))?;
+
+    if let Err(error) = persist_runtime(runtime_path, &child, port, &binary_path) {
+        stop_child(child);
+        let _ = fs::remove_file(runtime_path);
+        return Err(error);
+    }
+
+    let ready_port = wait_ready_line(&mut child)
+        .as_deref()
+        .and_then(parse_ready_port);
+    let actual_port = match ready_port {
+        Some(ready_port) => ready_port,
+        None => {
+            // 读不到 ready 行时回退 HTTP 轮询，同时尽快发现启动失败退出。
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                if let Ok(Some(status)) = child.try_wait() {
+                    stop_child(child);
+                    let _ = fs::remove_file(runtime_path);
+                    return Err(format!(
+                        "dsh-runtime 启动失败（{status}），请查看日志：{}",
+                        log_dir.join("agent-rust.log").display()
+                    ));
+                }
+                if http_probe_ok("127.0.0.1", port, "/api/harness/config/effective") {
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    stop_child(child);
+                    let _ = fs::remove_file(runtime_path);
+                    return Err(format!(
+                        "dsh-runtime 启动后 10s 内未就绪，请查看日志：{}",
+                        log_dir.join("agent-rust.log").display()
+                    ));
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
+            port
+        }
+    };
+
+    // sidecar 若自行改绑端口，运行记录以实际端口为准，便于崩溃后清理与排查。
+    if actual_port != port {
+        let _ = persist_runtime(runtime_path, &child, actual_port, &binary_path);
+    }
+
+    Ok(AgentRuntime {
+        handle: RuntimeHandle::ManagedRust {
+            child,
+            runtime_path: runtime_path.to_path_buf(),
+            binary_path,
+        },
+        port: actual_port,
+        jar_path: None,
+        api_key,
+    })
+}
+
+fn service_snapshot(app: &tauri::AppHandle, state: &State<AgentRuntimeState>) -> ServiceState {
+    let mut guard = state.0.lock().unwrap();
+    // External 模式没有托管子进程，不做退出探测
+    let mut exited: Option<(std::process::ExitStatus, u16, Option<String>, Option<PathBuf>, bool)> = None;
+    if let Some(runtime) = guard.as_mut() {
+        let port = runtime.port;
+        let jar_path = runtime.jar_path.as_ref().map(|p| p.display().to_string());
+        let child_state = match &mut runtime.handle {
+            RuntimeHandle::Managed { child, runtime_path, .. } => Some((child, runtime_path.clone(), false)),
+            RuntimeHandle::ManagedRust { child, runtime_path, .. } => Some((child, runtime_path.clone(), true)),
+            RuntimeHandle::External { .. } => None,
+        };
+        if let Some((child, runtime_path, rust_managed)) = child_state {
+            if let Ok(Some(exit_status)) = child.try_wait() {
+                exited = Some((exit_status, port, jar_path, Some(runtime_path), rust_managed));
+            }
+        }
+    }
+    if let Some((exit_status, port, jar_path, runtime_path, rust_managed)) = exited {
         guard.take();
         if let Some(runtime_path) = runtime_path {
             let _ = fs::remove_file(runtime_path);
+        }
+        if rust_managed {
+            return ServiceState {
+                status: "stopped".to_string(),
+                port: Some(port),
+                jar_path,
+                message: format!("dsh-runtime 进程已退出：{exit_status}"),
+                runtime_status: "unknown".to_string(),
+                runtime_source: Some("rust-managed".to_string()),
+                java_path: None,
+                java_version: None,
+                api_key: None,
+            };
         }
         let runtime_check = inspect_java_runtime(app);
         return state_with_runtime(
@@ -676,6 +953,10 @@ fn service_snapshot(app: &tauri::AppHandle, state: &State<AgentRuntimeState>) ->
             RuntimeHandle::Managed { .. } => {
                 running_state(runtime, format!("HTTP 服务监听 127.0.0.1:{}", runtime.port))
             }
+            RuntimeHandle::ManagedRust { binary_path, .. } => running_state(
+                runtime,
+                format!("dsh-runtime sidecar 监听 127.0.0.1:{}（{}）", runtime.port, binary_path.display()),
+            ),
             RuntimeHandle::External { base_url } => {
                 running_state(runtime, format!("已连接外部智能体服务 {base_url}"))
             }
@@ -696,6 +977,7 @@ fn start_agent(
     if let Some(runtime) = guard.as_mut() {
         let managed_exited = match &mut runtime.handle {
             RuntimeHandle::Managed { child, .. } => child.try_wait().ok().flatten().is_some(),
+            RuntimeHandle::ManagedRust { child, .. } => child.try_wait().ok().flatten().is_some(),
             RuntimeHandle::External { .. } => false,
         };
         if managed_exited {
@@ -765,13 +1047,6 @@ fn start_agent(
         });
     }
 
-    let runtime_check = inspect_java_runtime(&app);
-    let java_runtime = runtime_check
-        .runtime
-        .clone()
-        .ok_or_else(|| runtime_check.message.clone())?;
-    let jar_path = locate_agent_jar(&app)?;
-    let port = find_free_port()?;
     let data_dir = app
         .path()
         .app_data_dir()
@@ -779,6 +1054,72 @@ fn start_agent(
     std::fs::create_dir_all(&data_dir).map_err(|error| format!("创建数据目录失败：{error}"))?;
     let runtime_path = data_dir.join("agent-runtime.json");
     cleanup_stale_runtime(&runtime_path)?;
+
+    // 跨仓协同（0.2.3）：桌面连接器 / EMIS / Bot / 数字人等能力由 dsh-java 实现，
+    // 因此 Managed 默认优先 Java JAR；Rust sidecar 作为可选或“无 Java 环境”回退。
+    // 选择规则：
+    //   DSH_AGENT_RUNTIME=java  → 仅 Java
+    //   DSH_AGENT_RUNTIME=rust  → 仅 Rust（缺失直接报错）
+    //   auto / 未设置           → Java 优先；Java 不可用且存在 dsh-runtime 时回退 Rust
+    //   DSH_RUST_BIN / DSH_AGENT_JAR 显式设置：auto 下分别视为选择 Rust / Java（Java 优先）
+    let engine = std::env::var("DSH_AGENT_RUNTIME")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !engine.is_empty() && engine != "auto" && engine != "java" && engine != "rust" {
+        return Err(format!("DSH_AGENT_RUNTIME 仅支持 auto/java/rust，当前为：{engine}"));
+    }
+    let rust_bin_explicit = std::env::var("DSH_RUST_BIN")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    let java_jar_explicit = std::env::var("DSH_AGENT_JAR")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    let rust_only = engine == "rust";
+    let java_only = engine == "java";
+    let rust_selected = rust_only
+        || ((engine.is_empty() || engine == "auto") && rust_bin_explicit && !java_jar_explicit);
+
+    if rust_selected {
+        if let Some(binary_path) = locate_rust_runtime(&app)? {
+            let runtime = start_rust_managed(binary_path, &data_dir, &runtime_path)?;
+            let service = running_state(
+                &runtime,
+                "dsh-runtime sidecar 已启动，等待 HTTP 健康检查".to_string(),
+            );
+            *guard = Some(runtime);
+            return Ok(service);
+        }
+        if rust_only {
+            return Err(
+                "DSH_AGENT_RUNTIME=rust 未找到 dsh-runtime 二进制；请构建 dsh-rust、设置 DSH_RUST_BIN，或改用 DSH_AGENT_RUNTIME=java"
+                    .to_string(),
+            );
+        }
+    }
+
+    let runtime_check = inspect_java_runtime(&app);
+    let jar_candidate = locate_agent_jar(&app);
+    let java_ready = runtime_check.runtime.is_some() && jar_candidate.is_ok();
+
+    // auto 模式：Java 不可用（缺 JRE 或 JAR）但存在 dsh-runtime 时回退 Rust，保证仍可启动。
+    if !java_only && !rust_selected && !java_ready {
+        if let Some(binary_path) = locate_rust_runtime(&app)? {
+            let runtime = start_rust_managed(binary_path, &data_dir, &runtime_path)?;
+            let service = running_state(
+                &runtime,
+                "Java 运行时不可用，已回退 dsh-runtime sidecar".to_string(),
+            );
+            *guard = Some(runtime);
+            return Ok(service);
+        }
+    }
+
+    let java_runtime = runtime_check
+        .runtime
+        .clone()
+        .ok_or_else(|| runtime_check.message.clone())?;
+    let jar_path = jar_candidate?;
+    let port = find_free_port()?;
     let log_dir = data_dir.join("logs");
     std::fs::create_dir_all(&log_dir).map_err(|error| format!("创建日志目录失败：{error}"))?;
     let log_file = OpenOptions::new()
@@ -1880,6 +2221,11 @@ pub fn run() {
     app.run(move |app, event| {
         match event {
             RunEvent::ExitRequested { .. } => {
+                shutdown_runtime(handle.state::<AgentRuntimeState>().inner());
+            }
+            // macOS 应用终止（Cmd+Q / NSRunningApplication.terminate）可能只触发 Exit，
+            // 不触发 ExitRequested；退出前再兜底回收一次，避免 sidecar 成为孤儿进程。
+            RunEvent::Exit => {
                 shutdown_runtime(handle.state::<AgentRuntimeState>().inner());
             }
             // macOS：窗口隐藏后点击 Dock 图标重新显示（RunEvent::Reopen 仅在 tauri 2.1+ / macOS 存在）

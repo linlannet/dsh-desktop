@@ -93,11 +93,13 @@ npm install          # 换机器/拉新代码后如报 Failed to resolve import�
 npm run tauri dev
 ```
 
-开发时若 `resources/agent/` 下没有 JAR，Rust 层会回退查找 `../dsh-java/dsh-java-app/target/dsh-java-app.jar`（Maven finalName，无版本号）。
+开发时若 `resources/agent/` 下没有 JAR，Rust 层会回退查找 `../dsh-java/dsh-java-app/target/dsh-java-app.jar`（Maven finalName，无版本号）；`dsh-runtime` 会回退查找 `../dsh-rust/target/{release,debug}/dsh-runtime`。
 
-构建发布包（自动完成：构建服务端 JAR → 复制 → 下载当前平台 JRE 17）：
+构建发布包（自动完成：构建服务端 JAR → 复制 → 下载当前平台 JRE 17 → 复制 `dsh-runtime` sidecar）：
 
 ```bash
+# dsh-rust 有改动时先构建 sidecar（agent:prepare 只负责复制）
+(cd ../dsh-rust && cargo build --release -p dsh-runtime)
 npm run tauri:build
 ```
 
@@ -110,6 +112,8 @@ DSH_JRE_TARGET=win32-x64 npm run agent:runtime
 
 > 发布版如果内置 Runtime 缺失、损坏或版本低于 17，设置页会显示具体 Java 路径、版本和错误原因；正式构建缺少 Runtime 会直接提示准备资源，不会静默依赖系统 Java。
 
+> 智能体运行时选择（0.2.3 跨仓协同）：Managed 默认拉起内嵌 Java JAR（连接器 / EMIS / Bot / 数字人由 dsh-java 实现）；设置 `DSH_AGENT_RUNTIME=rust`（或 `DSH_RUST_BIN`）可改用 `dsh-runtime` sidecar，Java 运行时 / JAR 缺失时自动回退 Rust。Rust sidecar 的模型由启动环境变量 `DSH_MODEL` / `DEEPSEEK_API_KEY` 决定。
+
 ---
 
 ## ⚙️ 工作原理
@@ -118,7 +122,7 @@ DSH_JRE_TARGET=win32-x64 npm run agent:runtime
 
 1. **智能体能力内嵌而非重写**。`dsh-java-app.jar`（Spring Boot，DDD 六边形架构）直接作为 Tauri bundle resource 内置到安装包（`resources/agent/`）。ReactLoopAgent 主循环、会话事件溯源、工具注册与执行、任务队列、权限审批、模型渠道管理、数字人协作域，全部由服务端实现，桌面端只做 UI 投影。
 2. **standalone profile + 本地 H2**。桌面场景零外部依赖，不要求先部署 MySQL；数据落在应用数据目录。
-3. **Rust 层托管进程**。Tauri Rust 层负责选择空闲端口、拉起/停止 JAR 子进程、捕获日志、记录运行状态（`<app-data-dir>/agent-runtime.json`）；上次异常退出时下次启动会先清理遗留 JAR 进程，避免 H2 文件锁冲突。前端不暴露任何执行命令的安全面。
+3. **Rust 层托管进程**。Tauri Rust 层负责选择空闲端口、拉起/停止智能体子进程（内嵌 Java JAR，或可选的 `dsh-runtime` sidecar）、捕获日志、记录运行状态（`<app-data-dir>/agent-runtime.json`）；上次异常退出时下次启动会先清理遗留进程，避免 H2 文件锁冲突。前端不暴露任何执行命令的安全面。
 4. **内置 Java 17 Runtime**。发布版使用应用内置的 Temurin JRE 17（`resources/agent/runtime`，由准备脚本按平台下载），用户无需安装或配置 JDK，应用也不会修改用户的 `JAVA_HOME` / `PATH`。开发环境按 `DSH_AGENT_JAVA` → 内置 Runtime → 系统 `java` 的顺序选择，版本必须 ≥ 17。
 5. **本机回环通信**。桌面 UI 仅通过 `127.0.0.1` 调用服务，本地端口不进入主对话区，只在设置页展示诊断信息。
 6. **Tauri 原生能力补齐桌面体验**。本地文件读写/预览/右键操作、目录/文件选择、凭据安全存储、系统通知、Git 分支查看与切换、自动更新等，由 22 个自定义 Rust 命令提供。

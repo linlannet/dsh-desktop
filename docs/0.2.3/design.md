@@ -145,6 +145,31 @@ resources/harness.png（1024，唯一源）
 3. 替换后必须刷新 `?v=`，否则 WebView 缓存旧图。
 4. 文件名、尺寸、打包配置保持不变。
 
+## 2.7 智能体运行时选择（跨仓协同）
+
+```text
+External（DSH_AGENT_URL / 探测 8090）
+        │ 命中
+        ▼
+   直接复用外部服务
+        │ 未命中
+        ▼
+DSH_AGENT_RUNTIME=java | rust | auto（默认 auto）
+        │
+        ├─ rust：拉起 dsh-runtime sidecar（--bind/--api-key/--data-dir + ready 行）
+        │        └─ 缺失二进制 → 报错（显式 rust 时）
+        ├─ java：拉起内嵌 dsh-java-app.jar（连接器 / EMIS / Bot / 数字人完整能力）
+        └─ auto：Java 优先；Java 运行时 / JAR 缺失且存在 dsh-runtime → 回退 Rust
+```
+
+设计要点：
+
+1. **Java 默认**：桌面 0.2.3 的连接器、EMIS、Bot、数字人由 dsh-java 实现，默认切换 Rust 会造成功能降级，故 auto 模式保持 Java 优先。
+2. **Rust 可选**：`DSH_AGENT_RUNTIME=rust` 或 `DSH_RUST_BIN` 显式启用；sidecar 使用 `--bind/--api-key/--data-dir`，stdout ready 行握手（5s 超时回退 `config/effective` 轮询）。
+3. **生命周期**：SIGTERM ≤10s → SIGKILL 兜底；`agent-runtime.json` 记录 pid/port/程序路径，重启前清理遗留进程。
+4. **打包**：`resources/agent/dsh-runtime` 与 JAR、JRE 一并内置；`npm run agent:prepare` 负责复制，CI 检出并构建 dsh-rust。
+5. **模型边界**：Rust sidecar 的模型由 spawn 时 `DSH_MODEL` / `DEEPSEEK_API_KEY` 决定，设置页切换需重启 sidecar（后续版本支持运行时切换）。
+
 ---
 
 # 三、模块级详细设计

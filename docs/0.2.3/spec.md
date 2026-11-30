@@ -23,7 +23,7 @@
 
 ## 1.2 核心输入
 
-1. **后端连接**：内嵌 JAR 或外部 `dsh-java`（`DSH_AGENT_URL` / 默认探测 8090）。
+1. **后端连接**：内嵌 Java JAR（默认）、可选 `dsh-runtime` sidecar（`DSH_AGENT_RUNTIME=rust` / `DSH_RUST_BIN`），或外部 `dsh-java`（`DSH_AGENT_URL` / 默认探测 8090）。
 2. **连接器接口**：`GET/POST /api/harness/connectors/**`，统一响应 `{code:"00000",data}`。
 3. **EMIS 配置**：`DSH_EMIS_OIDC_ENABLED`、`BASE_URL`、`CLIENT_ID`、`CLIENT_SECRET`、`REDIRECT_URI`、`ISSUER`、`POST_LOGOUT_REDIRECT_URI`。
 4. **登录开关**：设置 → 系统 → EMIS 登录 → “开启登录入口”。

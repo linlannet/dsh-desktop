@@ -121,8 +121,19 @@ select:focus-visible {
   justify-content: flex-end;
 }
 
+.app-toolbar-logo {
+  display: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
 .app-toolbar-title {
   flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10153,12 +10164,11 @@ select:focus-visible {
     -webkit-text-size-adjust: 100%;
   }
 
-  button,
-  [role="button"],
-  a,
-  input,
-  select,
-  textarea {
+  .primary-action,
+  .ghost-action,
+  .icon-button,
+  .composer-send,
+  .mobile-sidebar-toggle {
     min-height: var(--touch-min);
   }
 
@@ -10258,6 +10268,42 @@ select:focus-visible {
     z-index: 110;
   }
 
+  .app-toolbar {
+    padding: 0 var(--safe-area-right) 0 var(--safe-area-left);
+    gap: 6px;
+    min-height: var(--touch-min);
+  }
+
+  .app-toolbar-title {
+    flex: 0 0 auto;
+  }
+
+  .app-toolbar-logo {
+    display: block;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .app-toolbar-brand {
+    display: none;
+  }
+
+  .app-toolbar-actions {
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .app-toolbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-toolbar .right-dock-tab {
+    height: 32px;
+    flex-shrink: 0;
+  }
+
   .sidebar {
     position: fixed;
     top: 0;
@@ -10336,3 +10382,395 @@ select:focus-visible {
 .settings-v2 .mob-table td { padding: 10px 20px; color: #20251f; border-top: 1px solid var(--hairline); }
 .settings-v2 .mob-table .mob-mono { font-family: var(--mono); color: var(--text-muted); }
 .settings-v2 .mob-table .mob-actions-col { text-align: right; white-space: nowrap; }
+
+/* ── 0.2.2 移动 UI 重设计壳（iOS / HIG） ───────────────────── */
+.mobile-shell-root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  padding: 0 var(--safe-area-right, 0px) 0 var(--safe-area-left, 0px);
+}
+
+.mobile-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: var(--safe-area-top, 0px) 10px 0;
+  flex: 0 0 auto;
+}
+
+.mobile-nav-large {
+  min-height: 44px;
+  padding-top: var(--safe-area-top, 0px);
+  display: block;
+}
+
+.mobile-nav-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 24px;
+  border-radius: 12px;
+}
+
+.mobile-nav-title {
+  flex: 1;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-nav-right { flex: 0 0 auto; }
+
+.mobile-large-title {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  padding: 4px 6px 10px;
+}
+
+.mobile-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 20px;
+  min-height: 0;
+}
+
+.mobile-search {
+  height: 44px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: var(--text-subtle);
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+
+.mobile-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+}
+
+.mobile-empty {
+  padding: 40px 12px;
+  text-align: center;
+  color: var(--text-subtle);
+  font-size: 15px;
+}
+
+.mobile-list-group-label {
+  font-size: 12px;
+  color: var(--text-subtle);
+  padding: 10px 4px 6px;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+
+.mobile-list-group {
+  background: var(--surface);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.mobile-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  min-height: 58px;
+  position: relative;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.mobile-list-row + .mobile-list-row::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.mobile-list-row.active { background: var(--selection); }
+
+.mobile-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--selection);
+  color: var(--sidebar-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 15px;
+  flex: 0 0 42px;
+}
+
+.mobile-row-icon {
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  background: var(--selection);
+  color: var(--sidebar-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex: 0 0 29px;
+}
+
+.mobile-row-main { flex: 1; min-width: 0; }
+
+.mobile-row-main strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-row-main span {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-row-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-subtle);
+  flex: 0 0 auto;
+}
+
+.mobile-unread {
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--sidebar-accent);
+  color: #fff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-unread.err { background: var(--danger); }
+
+.chev { color: var(--text-subtle); font-size: 18px; }
+
+.mobile-settings-list .mobile-list-group { margin-bottom: 4px; }
+
+.mobile-version {
+  padding: 18px 4px;
+  text-align: center;
+  color: var(--text-subtle);
+  font-size: 12px;
+}
+
+.mobile-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 160;
+  display: none;
+  height: calc(56px + var(--safe-area-bottom, 0px));
+  padding: 6px 12px var(--safe-area-bottom, 0px);
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+  align-items: flex-start;
+  justify-content: space-around;
+}
+
+.mobile-tab {
+  flex: 1;
+  max-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  padding-top: 4px;
+}
+
+.mobile-tab.active { color: var(--sidebar-accent); }
+
+@media (max-width: 480px) {
+  .mobile-tabbar { display: flex; }
+  .app-shell { padding-bottom: calc(62px + var(--safe-area-bottom, 0px)); }
+  .mobile-scroll { padding-bottom: 24px; }
+}
+
+/* ── 0.2.2 移动：Workbuddy 形式（我的页 / 会话操作浮层） ── */
+.mobile-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.mobile-profile-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--selection);
+  color: var(--sidebar-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 700;
+  flex: 0 0 52px;
+}
+
+.mobile-profile-main { flex: 1; min-width: 0; }
+.mobile-profile-main strong { display: block; font-size: 18px; font-weight: 650; }
+.mobile-profile-main span { display: block; margin-top: 3px; font-size: 13px; color: var(--text-subtle); }
+
+.mobile-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, .4);
+  display: flex;
+  align-items: flex-end;
+}
+
+.mobile-actions-sheet {
+  width: 100%;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  padding: 10px 16px calc(14px + var(--safe-area-bottom, 0px));
+}
+
+.mobile-sheet-title {
+  text-align: center;
+  color: var(--text-subtle);
+  font-size: 13px;
+  padding: 6px 0 8px;
+}
+
+.mobile-sheet-item {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: var(--surface-2);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.mobile-sheet-item.danger { color: var(--danger); }
+
+.mobile-sheet-cancel {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: 15px;
+}
+
+@media (max-width: 480px) {
+  .mobile-shell-root .dh-catalog {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .mobile-shell-root .dh-catalog-scroll {
+    padding: 8px 12px 16px;
+    max-height: none;
+  }
+  .mobile-shell-root .dh-catalog-detail {
+    padding: 16px 12px;
+  }
+  .mobile-shell-root .dh-catalog-head h2 {
+    display: none;
+  }
+}
+
+/* ── 0.2.2 移动：WorkBuddy 任务列表式对话页 ── */
+.mobile-new-btn {
+  width: 100%;
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sidebar-accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.mobile-task-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.mobile-task-row + .mobile-task-row::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.mobile-task-row.active { background: var(--selection); }
+
+.mobile-task-title {
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

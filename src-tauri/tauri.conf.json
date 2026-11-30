@@ -44,6 +44,7 @@
     },
     "resources": {
       "../resources/agent/dsh-java-app.jar": "agent/dsh-java-app.jar",
+      "../resources/agent/dsh-runtime": "agent/dsh-runtime",
       "../resources/agent/runtime": "agent/runtime"
     },
     "icon": [

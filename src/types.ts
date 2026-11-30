@@ -13,7 +13,7 @@ export type AgentServiceState = {
   jarPath: string | null;
   message: string;
   runtimeStatus: "unknown" | "missing" | "too_old" | "invalid" | "ready";
-  runtimeSource: "bundled" | "system" | "custom" | null;
+  runtimeSource: "bundled" | "system" | "custom" | "rust-managed" | "external" | null;
   javaPath: string | null;
   javaVersion: string | null;
   /** 本机鉴权 API Key（Rust 壳启动 JAR 时随机生成注入）；null 表示无鉴权模式 */

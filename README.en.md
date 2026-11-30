@@ -93,11 +93,13 @@ npm install          # If "Failed to resolve import" appears on a new machine or
 npm run tauri dev
 ```
 
-During development, if there is no JAR under `resources/agent/`, the Rust layer falls back to `../dsh-java/dsh-java-app/target/dsh-java-app.jar` (Maven finalName, no version suffix).
+During development, if there is no JAR under `resources/agent/`, the Rust layer falls back to `../dsh-java/dsh-java-app/target/dsh-java-app.jar` (Maven finalName, no version suffix); `dsh-runtime` falls back to `../dsh-rust/target/{release,debug}/dsh-runtime`.
 
-To build a release package (automatically: build server JAR → copy → download JRE 17 for the current platform):
+To build a release package (automatically: build server JAR → copy → download JRE 17 for the current platform → copy the `dsh-runtime` sidecar):
 
 ```bash
+# Rebuild the sidecar when dsh-rust changes (agent:prepare only copies it)
+(cd ../dsh-rust && cargo build --release -p dsh-runtime)
 npm run tauri:build
 ```
 
@@ -110,6 +112,8 @@ DSH_JRE_TARGET=win32-x64 npm run agent:runtime
 
 > If the bundled runtime in a release build is missing, corrupted, or older than 17, the settings page shows the exact Java path, version and error reason; an official build missing the runtime prompts you to prepare resources up front and never silently falls back to the system Java.
 
+> Runtime selection (0.2.3 cross-repo): Managed mode launches the embedded Java JAR by default (connectors / EMIS / bots / digital humans are implemented by dsh-java); set `DSH_AGENT_RUNTIME=rust` (or `DSH_RUST_BIN`) to use the `dsh-runtime` sidecar, and Rust is used automatically when the Java runtime / JAR is unavailable. The Rust sidecar model is decided by the spawn-time `DSH_MODEL` / `DEEPSEEK_API_KEY` environment variables.
+
 ---
 
 ## ⚙️ How It Works
@@ -118,7 +122,7 @@ The core design decision of this project is "**the desktop app is only the shell
 
 1. **Agent capabilities are embedded, not rewritten**. `dsh-java-app.jar` (Spring Boot, DDD hexagonal architecture) is bundled into the installer as a Tauri bundle resource (`resources/agent/`). The ReactLoopAgent main loop, session event sourcing, tool registration and execution, task queues, permission approval, model channel management and the digital human collaboration domain are all implemented server-side; the desktop app only projects the UI.
 2. **standalone profile + local H2**. Zero external dependencies for desktop scenarios — no MySQL deployment required; data lands in the app data directory.
-3. **Rust layer hosts the process**. The Tauri Rust layer picks a free port, starts/stops the JAR subprocess, captures logs and records runtime state (`<app-data-dir>/agent-runtime.json`); after an abnormal exit, the next launch cleans up leftover JAR processes first to avoid H2 file-lock conflicts. The frontend exposes no command-execution attack surface.
+3. **Rust layer hosts the process**. The Tauri Rust layer picks a free port, starts/stops the agent subprocess (the embedded Java JAR, or the optional `dsh-runtime` sidecar), captures logs and records runtime state (`<app-data-dir>/agent-runtime.json`); after an abnormal exit, the next launch cleans up leftover processes first to avoid H2 file-lock conflicts. The frontend exposes no command-execution attack surface.
 4. **Bundled Java 17 Runtime**. Release builds use the bundled Temurin JRE 17 (`resources/agent/runtime`, downloaded per-platform by the prepare script). Users never need to install or configure a JDK, and the app never touches the user's `JAVA_HOME` / `PATH`. In development, Java is resolved in the order `DSH_AGENT_JAVA` → bundled runtime → system `java`, with the version required to be ≥ 17.
 5. **Local loopback communication**. The desktop UI only talks to the service over `127.0.0.1`; the local port never enters the main conversation area and is only surfaced as diagnostics in the settings page.
 6. **Tauri native capabilities complete the desktop experience**. Local file read/write/preview/context menus, directory/file pickers, secure credential storage, system notifications, Git branch viewing and switching, auto updates and more are provided by 22 custom Rust commands.

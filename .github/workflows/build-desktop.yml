@@ -22,6 +22,10 @@ on:
         required: false
         type: string
         default: master
+      dsh-rust-ref:
+        required: false
+        type: string
+        default: master
 
 jobs:
   build:
@@ -65,6 +69,14 @@ jobs:
           ref: ${{ inputs.dsh-java-ref }}
           path: dsh-java
           token: ${{ secrets.DSH_JAVA_TOKEN != '' && secrets.DSH_JAVA_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Checkout dsh-rust sidecar
+        uses: actions/checkout@v5
+        with:
+          repository: linlannet/dsh-rust
+          ref: ${{ inputs.dsh-rust-ref }}
+          path: dsh-rust
+          token: ${{ secrets.DSH_RUST_TOKEN != '' && secrets.DSH_RUST_TOKEN || secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v5
         with:
@@ -137,10 +149,14 @@ jobs:
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
           security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -Fq "${{ secrets.APPLE_SIGNING_IDENTITY }}" || (echo "::error::APPLE_SIGNING_IDENTITY 在导入的钥匙串中未找到，请核对。" && exit 1)
 
-      - name: Build and bundle agent (jar + JRE runtime)
+      - name: Build dsh-runtime sidecar
+        run: cargo build --release -p dsh-runtime --manifest-path dsh-rust/Cargo.toml
+
+      - name: Build and bundle agent (jar + JRE runtime + rust sidecar)
         env:
           DSH_JAVA_DIR: dsh-java
           DSH_JRE_TARGET: ${{ inputs.runtime-target }}
+          DSH_RUST_DIR: dsh-rust
         run: npm run agent:prepare
 
       - name: Verify bundled agent JAR
@@ -161,7 +177,7 @@ jobs:
         with:
           tagName: ${{ inputs.release-tag-prefix }}__VERSION__
           releaseName: 'DSH Desktop v__VERSION__'
-          releaseBody: 'This release bundles the DeepSeek Harness Java runtime and updater artifacts.'
+          releaseBody: 'This release bundles the DeepSeek Harness Java runtime, the Rust dsh-runtime sidecar and updater artifacts.'
           releaseDraft: false
           prerelease: false
           args: '--target ${{ inputs.target }} --verbose'
@@ -181,7 +197,7 @@ jobs:
         with:
           tagName: ${{ inputs.release-tag-prefix }}__VERSION__
           releaseName: 'DSH Desktop v__VERSION__'
-          releaseBody: 'This release bundles the DeepSeek Harness Java runtime and updater artifacts.'
+          releaseBody: 'This release bundles the DeepSeek Harness Java runtime, the Rust dsh-runtime sidecar and updater artifacts.'
           releaseDraft: false
           prerelease: false
           args: '--target ${{ inputs.target }} --verbose'

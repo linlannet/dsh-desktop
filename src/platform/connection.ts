@@ -131,7 +131,19 @@ export function create_local_profile(
   };
 }
 
+let remote_base_url: string | null = null;
+
+/** 移动端/远程模式下，将所有数值端口的请求重定向到远程 base URL。 */
+export function set_remote_base_url(url: string | null): void {
+  remote_base_url = url ? url.replace(/\/+$/, "") : null;
+}
+
+export function get_remote_base_url(): string | null {
+  return remote_base_url;
+}
+
 export function connection_base_url(target: number | ConnectionProfile): string {
+  if (remote_base_url) return remote_base_url;
   return typeof target === "number" ? create_local_profile(target).base_url : target.base_url;
 }
 

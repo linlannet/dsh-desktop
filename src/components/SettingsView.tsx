@@ -53,6 +53,10 @@ type SettingsViewProps = {
   digitalHumanProjects: WorkspaceEntry[];
   onDigitalHumansChanged: () => void;
   onAddDigitalHuman: () => void;
+  /** 远程服务（移动端/远程模式） */
+  remoteBaseUrl: string | null;
+  mobileShell: boolean;
+  onSaveRemoteConnection: (baseUrl: string, apiKey: string) => Promise<boolean>;
   /** 打开编辑数字人弹窗（App.tsx 内统一渲染弹窗实例） */
   onEditDigitalHuman: (human: DigitalHuman) => void;
 };
@@ -79,6 +83,8 @@ function runtimeSourceLabel(source: AgentServiceState["runtimeSource"]) {
   if (source === "bundled") return "应用内置";
   if (source === "custom") return "自定义路径";
   if (source === "system") return "系统环境";
+  if (source === "rust-managed") return "Rust Sidecar";
+  if (source === "external") return "外部服务";
   return "未检测到";
 }
 
@@ -193,7 +199,7 @@ function Switch({ checked, disabled, label, onChange }: { checked: boolean; disa
 }
 
 function runtimeStatusDetail(service: AgentServiceState | null, serviceError: string) {
-  if (!service) return serviceError || "正在检测 Java Runtime…";
+  if (!service) return serviceError || "正在检测智能体运行时…";
   if (service.runtimeStatus === "missing") return serviceError || "未检测到 Java 17 Runtime。发布版请重新安装应用。";
   if (service.runtimeStatus === "too_old") return serviceError || "当前 Java 版本过低，需要 Java 17 或更高版本。";
   if (service.runtimeStatus === "invalid") return serviceError || "Java Runtime 无法启动或版本无法识别。";
@@ -233,8 +239,14 @@ export default function SettingsView({
   onDigitalHumansChanged,
   onAddDigitalHuman,
   onEditDigitalHuman,
+  remoteBaseUrl,
+  mobileShell,
+  onSaveRemoteConnection,
 }: SettingsViewProps) {
   const [showForm, setShowForm] = useState(false);
+  const [remoteUrl, setRemoteUrl] = useState(remoteBaseUrl ?? "");
+  const [remoteKey, setRemoteKey] = useState("");
+  const [savingRemote, setSavingRemote] = useState(false);
   const modelOptions = Array.from(new Set([
     ...availableModels.flatMap((model) => model.modelCode ? [model.modelCode] : []),
     ...discoveredModels,
@@ -252,6 +264,12 @@ export default function SettingsView({
   const saveForm = async () => {
     const saved = await onSave();
     if (saved) closeForm();
+  };
+
+  const saveRemote = async () => {
+    setSavingRemote(true);
+    await onSaveRemoteConnection(remoteUrl, remoteKey);
+    setSavingRemote(false);
   };
 
   const sections: Array<{ id: SettingsSection; title: string; description: string; badge?: string; icon: ReactNode; group: string }> = [
@@ -426,6 +444,36 @@ export default function SettingsView({
 
           {activeSection === "service" ? (
             <>
+              {mobileShell || remoteBaseUrl ? (
+                <section className="set-card">
+                  <div className="set-row">
+                    <div className="set-row-main">
+                      <strong>远程服务</strong>
+                      <span>移动端通过该地址连接 dsh-java；本机调试可用 http://127.0.0.1:8090。</span>
+                    </div>
+                    <span className={`set-chip ${serviceStatus === "running" && remoteBaseUrl ? "live" : ""}`}>
+                      {remoteBaseUrl ? "已配置" : "未配置"}
+                    </span>
+                  </div>
+                  <label className="form-field">
+                    <span>Base URL</span>
+                    <input value={remoteUrl} placeholder="https://dsh.example.com 或 http://127.0.0.1:8090" onChange={(event) => setRemoteUrl(event.target.value)} />
+                  </label>
+                  <label className="form-field">
+                    <span>API Key（无鉴权可留空）</span>
+                    <input type="password" value={remoteKey} placeholder="可选" onChange={(event) => setRemoteKey(event.target.value)} />
+                  </label>
+                  <div className="set-row">
+                    <div className="set-row-main">
+                      <strong>连接状态</strong>
+                      <span>{serviceError || (remoteBaseUrl ? `当前：${remoteBaseUrl}` : "保存后将自动连接")}</span>
+                    </div>
+                    <button className="primary-action compact" onClick={() => void saveRemote()} disabled={savingRemote}>
+                      {savingRemote ? "连接中…" : "保存并连接"}
+                    </button>
+                  </div>
+                </section>
+              ) : null}
               <div className="set-section-label">智能体服务连接</div>
               <section className="set-card">
                 <div className="set-row">
@@ -446,14 +494,14 @@ export default function SettingsView({
                 </div>
                 <div className="set-row">
                   <div className="set-row-main">
-                    <strong>JAR 路径</strong>
-                    <span>应用启动时自动拉起智能体服务。</span>
+                    <strong>智能体程序</strong>
+                    <span>应用启动时自动拉起智能体服务（Rust sidecar 或 Java JAR）。</span>
                   </div>
                   <span className="set-value mono" title={service?.jarPath || ""}>{service?.jarPath || "由桌面端后台托管"}</span>
                 </div>
                 <div className="set-row">
                   <div className="set-row-main">
-                    <strong>Java Runtime</strong>
+                    <strong>运行时</strong>
                     <span>{runtimeStatusDetail(service, serviceError)}</span>
                   </div>
                   <span className="set-value">
