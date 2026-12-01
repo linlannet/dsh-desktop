@@ -432,6 +432,12 @@ fn locate_agent_jar(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         }
     }
 
+    let development_resource_jar =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../resources/agent/dsh-java-app.jar");
+    if development_resource_jar.exists() {
+        return Ok(development_resource_jar);
+    }
+
     let development_jar = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../dsh-java/dsh-java-app/target/dsh-java-app.jar");
     if development_jar.exists() {
