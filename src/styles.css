@@ -10386,10 +10386,19 @@ select:focus-visible {
 /* ── 0.2.2 移动 UI 重设计壳（iOS / HIG） ───────────────────── */
 .mobile-shell-root {
   min-height: 100dvh;
+  max-width: 400px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   background: var(--background);
   padding: 0 var(--safe-area-right, 0px) 0 var(--safe-area-left, 0px);
+}
+
+/* 对话详情页（默认页）沿用 .app-shell 容器：移动壳下同样限宽居中，
+   与 .mobile-shell-root（Tab 根页）口径一致；桌面端不受影响 */
+.app-shell.mobile-shell-narrow {
+  max-width: 400px;
+  margin: 0 auto;
 }
 
 .mobile-nav {
@@ -10408,6 +10417,15 @@ select:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* 顶部工具栏右侧的 ＋ / 太阳 按钮对：必须 flex 行内排布，否则两个按钮各自换行 */
+.nav-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .mobile-nav-btn {
@@ -10539,18 +10557,20 @@ select:focus-visible {
 }
 
 .mobile-row-icon {
-  width: 29px;
-  height: 29px;
-  border-radius: 7px;
-  background: var(--selection);
-  color: var(--sidebar-accent);
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 13px;
   font-weight: 700;
-  flex: 0 0 29px;
+  flex: 0 0 32px;
 }
+
+.mobile-row-icon svg { display: block; }
 
 .mobile-row-main { flex: 1; min-width: 0; }
 
@@ -10903,6 +10923,99 @@ select:focus-visible {
     width: 100%;
   }
 
+  /* 移动端输入框：App Store 风格大圆角卡片（发消息或按住说话…） */
+  .prompt-shell {
+    border-radius: 22px;
+    background: var(--surface);
+    box-shadow: 0 1px 12px rgba(0, 0, 0, .05);
+  }
+
+  .prompt-shell textarea {
+    min-height: 72px;
+    max-height: 160px;
+    padding: 16px 18px 6px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .prompt-shell textarea::placeholder { color: var(--text-subtle); }
+
+  /* 移动端隐藏桌面工具：项目/审批/推理/上下文环/发送，只留 ＋ 与模型胶囊 */
+  .mobile-prompt-toolbar .project-control,
+  .mobile-prompt-toolbar .branch-controls,
+  .mobile-prompt-toolbar .permission-select,
+  .mobile-prompt-toolbar .reasoning-select,
+  .mobile-prompt-toolbar .context-ring-wrap,
+  .mobile-prompt-toolbar .composer-action.send,
+  .mobile-prompt-toolbar .composer-action.stop,
+  .mobile-prompt-toolbar .prompt-controls .model-control {
+    display: none;
+  }
+
+  .prompt-toolbar {
+    padding: 4px 10px 10px;
+    gap: 8px;
+  }
+
+  .mobile-prompt-toolbar .prompt-leading { display: flex; align-items: center; gap: 8px; }
+
+  .mobile-prompt-toolbar .composer-project-add {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .mobile-prompt-toolbar .model-control {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 550;
+  }
+
+  .mobile-prompt-toolbar .model-chip {
+    min-height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 550;
+  }
+
+  .mobile-prompt-controls { gap: 10px; }
+
+  .mobile-voice-btn,
+  .mobile-voice-mode-btn {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mobile-voice-btn {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .mobile-voice-mode-btn {
+    background: #5b5bf0;
+    color: #fff;
+  }
+
+  .mobile-voice-mode-btn:disabled { opacity: .85; cursor: default; }
+
   .conversation-status {
     flex-wrap: wrap;
     gap: 6px;
@@ -10921,7 +11034,8 @@ select:focus-visible {
 }
 
 /* ── 0.2.2 移动：导航右侧按钮（齿轮/＋）填充样式 ── */
-.mobile-nav-right .mobile-nav-btn {
+.mobile-nav-right .mobile-nav-btn,
+.nav-pair .mobile-nav-btn {
   width: 36px;
   height: 36px;
   border-radius: 10px;

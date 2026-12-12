@@ -22,7 +22,10 @@ function session_id(session: mobile_list_session): string {
 }
 
 function row_title(session: mobile_list_session): string {
-  return session.title || session.lastMessage || "未命名对话";
+  const raw = session.title || session.lastMessage || "";
+  const trimmed = raw.trim().replace(/\s+/g, " ");
+  if (!trimmed) return "未命名对话";
+  return trimmed.length > 22 ? `${trimmed.slice(0, 22)}…` : trimmed;
 }
 
 /** WorkBuddy 式对话列表：顶部新建按钮 + 置顶区 + 紧凑任务行（无搜索/分组/头像）。 */

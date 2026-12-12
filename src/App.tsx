@@ -1,4 +1,5 @@
 import { storage_get, storage_set } from "./platform/storage";
+import { deeplink_current, deeplink_subscribe } from "./platform/deeplink";
 import { install_keyboard_inset } from "./platform/viewport";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { native_invoke, lifecycle } from "./platform/native";
@@ -20,10 +21,14 @@ import { parse_deeplink } from "./lib/deeplink";
 import MobileTabBar, { type mobile_tab } from "./components/mobile/MobileTabBar";
 import MobileNavBar from "./components/mobile/MobileNavBar";
 import MobileSessionList from "./components/mobile/MobileSessionList";
-import MobileSettingsList from "./components/mobile/MobileSettingsList";
+import MobileSettingsPage from "./components/mobile/MobileSettingsPage";
+import MobileProjectsGrid from "./components/mobile/MobileProjectsGrid";
+import MobileDiscover from "./components/mobile/MobileDiscover";
+import MobileSearch from "./components/mobile/MobileSearch";
+import MobileProjectTeam from "./components/mobile/MobileProjectTeam";
 import { ArrowLeftIcon, PlusIcon, RefreshIcon, UsersIcon } from "./components/icons";
 import { stripHiddenContext, truncateSessionTitle, visibleUserMessage } from "./lib/text";
-import { cleanupExpiredEmisSession, loadEmisIdentity, restoreEmisSession } from "./lib/emis-oidc";
+import { cleanupExpiredEmisSession, emisLogout, loadEmisIdentity, restoreEmisSession, saveEmisIdentity } from "./lib/emis-oidc";
 import { playCompletionSound, unlockAudio } from "./lib/sound";
 import {
   activateModelSetting,
@@ -32,6 +37,7 @@ import {
   listAvailableModels,
   listMessages,
   listModelSettings,
+  readEffectiveRuntime,
   listRuntimeApprovals,
   listExtensionSkills,
   type ExtensionSkillSummary,
@@ -754,10 +760,31 @@ function messagesFromPayload(payload: unknown): ConversationMessage[] | null {
   ));
 }
 
+function MobileGearButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button type="button" className="mobile-nav-btn" aria-label={label} onClick={onClick}>
+      <svg viewBox="0 0 24 24" width="22" height="22">
+        <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    </button>
+  );
+}
+
 function is_mobile_shell(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
-  return /iPhone|iPad|iPod|Android/i.test(ua);
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+  // tauri iOS 的 WebView UA 可能被定制为不含设备名：触摸主指针 + 多触点视为移动壳
+  // （桌面 Mac/Windows 触控板与鼠标是 pointer: fine，不会误判）
+  if (typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 1) {
+    try {
+      return window.matchMedia("(pointer: coarse)").matches;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export default function App() {
@@ -768,6 +795,8 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const [service, setService] = useState<AgentServiceState | null>(null);
+  // 实际运行内核名（config/effective.runtime）：用于侧边栏品牌副标题，避免 Rust 内核仍显示 Java。
+  const [runtimeName, setRuntimeName] = useState<string | null>(null);
   const [remoteBaseUrl, setRemoteBaseUrl] = useState<string | null>(() => get_remote_base_url());
   const [serviceStatus, setServiceStatus] = useState<"checking" | "stopped" | "running" | "starting">("checking");
   const [serviceBoot, setServiceBoot] = useState<{ stage: string; progress: number }>({ stage: "正在检查智能体服务状态", progress: 6 });
@@ -790,10 +819,15 @@ export default function App() {
   // 侧边栏会话行显示未读圆点，点开或窗口聚焦回该会话时清除
   const [unreadSessions, setUnreadSessions] = useState<Record<string, "done" | "error">>(readUnreadSessions);
   const [mobileTab, setMobileTab] = useState<mobile_tab>("conversation");
-  const [mobileSettingsRoot, setMobileSettingsRoot] = useState(true);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const [mobileSettingsOrigin, setMobileSettingsOrigin] = useState<mobile_tab>("conversation");
+  const [mobileProjectDetail, setMobileProjectDetail] = useState(false);
   const [mobileListVisible, setMobileListVisible] = useState(true);
   const [identity, setIdentity] = useState(() => loadEmisIdentity());
   const [mobileDetailActions, setMobileDetailActions] = useState(false);
+  const mobileTabRef = useRef<mobile_tab>("conversation");
+  const [mobileProjectPath, setMobileProjectPath] = useState("");
+  const [mobileProjectSwitcher, setMobileProjectSwitcher] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState(() => storage_get("dsh-active-session-id") || newSessionId());
   const [messages, setMessages] = useState<ConversationMessage[]>(() => readSessionMessages(storage_get("dsh-active-session-id") || ""));
   const [approvals, setApprovals] = useState<RuntimeApproval[]>([]);
@@ -880,36 +914,36 @@ export default function App() {
       try {
         const target = parse_deeplink(url);
         sessionStorage.setItem("dsh-deeplink", JSON.stringify(target));
-        if (target.route === "tab") {
-          const tab = target.params.name === "digital-humans" ? "digital-humans" : target.params.name === "settings" ? "settings" : "conversation";
+        const deep_route = target.route;
+        if (deep_route === "settings") {
+          setMobileSettingsOrigin(mobileTabRef.current);
+          setMobileSettingsOpen(true);
+          console.info("深链：打开设置");
+          return;
+        }
+        if (deep_route === "tab") {
+          const tab = target.params.name === "digital-humans" || target.params.name === "projects" ? "projects" : target.params.name === "discover" ? "discover" : target.params.name === "search" ? "search" : "conversation";
           setMobileTab(tab);
-          if (tab === "digital-humans") {
-            setActiveView("digital-humans");
-            if (!digitalHumansLoaded) void refreshDigitalHumans(port);
-          } else if (tab === "settings") {
-            setMobileSettingsRoot(true);
-            setActiveView("settings");
+          if (tab === "projects") {
+            void refreshDigitalHumans(portRef.current);
           } else {
             setActiveView("conversation");
           }
           console.info(`深链已切换 Tab：${tab}`);
           return;
         }
-        setMobileTab("settings");
-        setMobileSettingsRoot(false);
-        setSettingsSection("service");
-        setActiveView("settings");
-        console.info(`深链已接受：route=${target.route}`);
+        setMobileSettingsOrigin(mobileTabRef.current);
+        setMobileSettingsOpen(true);
+        console.info(`深链已接受：route=${target.route}，打开设置`);
       } catch (cause) {
         console.warn(`深链已拒绝：${cause instanceof Error ? cause.message : String(cause)}`);
       }
     };
     void (async () => {
       try {
-        const { getCurrent, onOpenUrl } = await import("@tauri-apps/plugin-deep-link");
-        const current = await getCurrent();
-        current?.forEach(handle);
-        unlisten = await onOpenUrl((urls) => urls.forEach(handle));
+        const current = await deeplink_current();
+        current.forEach(handle);
+        unlisten = await deeplink_subscribe((urls) => urls.forEach(handle));
       } catch {
         // 浏览器或未声明 scheme 的环境忽略
       }
@@ -968,6 +1002,27 @@ export default function App() {
   const anyStreaming = Object.keys(sessionRuns).length > 0;
 
   const port = service?.port ?? null;
+  const portRef = useRef(port);
+  useEffect(() => { portRef.current = port; }, [port]);
+  // 移动端启动诊断：无桌面 DevTools 时把 boot 关键状态落 localStorage，供容器内 sqlite 读取排查
+  useEffect(() => {
+    try {
+      storage_set("dsh-boot-diag", JSON.stringify({
+        at: new Date().toISOString(),
+        ua: navigator.userAgent.slice(0, 140),
+        mobile: /iPhone|iPad|iPod|Android/i.test(navigator.userAgent),
+        serviceStatus,
+        serviceError: serviceError || null,
+        bootStage: serviceBoot.stage,
+        port,
+        remote: get_remote_base_url(),
+        runtime: runtimeName,
+      }));
+    } catch {
+      // 诊断失败不影响启动
+    }
+  }, [serviceStatus, serviceError, serviceBoot, port, runtimeName]);
+  useEffect(() => { mobileTabRef.current = mobileTab; }, [mobileTab]);
   const serviceReady = serviceStatus === "running" && Boolean(port);
   const appShellStyle = { "--sidebar-width": `${sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth}px` } as CSSProperties & Record<string, string>;
 
@@ -1770,6 +1825,18 @@ export default function App() {
     storage_set("dsh-active-project-path", activeProjectPath);
   }, [activeProjectPath]);
 
+  // 服务就绪后确认实际内核，避免 Rust sidecar 仍显示 Java Desktop。
+  useEffect(() => {
+    if (serviceStatus !== "running" || !service?.port) return;
+    let cancelled = false;
+    void readEffectiveRuntime(service.port).then((name) => {
+      if (!cancelled) setRuntimeName(name);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [serviceStatus, service?.port]);
+
   useEffect(() => {
     draftSessionsRef.current = draftSessions;
   }, [draftSessions]);
@@ -1917,6 +1984,7 @@ export default function App() {
     setServiceStatus("starting");
     setServiceError("");
     setDismissedBoot(false);
+    set_remote_base_url(null);
     setServiceBoot({ stage: "正在检查智能体服务状态", progress: 6 });
     let lastError = "智能体服务启动失败";
     try {
@@ -2041,20 +2109,32 @@ export default function App() {
     }
   }, [loadWorkspaceData]);
 
+  const open_mobile_settings = useCallback(() => {
+    setMobileSettingsOrigin(mobileTabRef.current);
+    setMobileSettingsOpen(true);
+  }, []);
+
+  const logout_emis = useCallback(async () => {
+    try {
+      await emisLogout();
+    } catch {
+      // 后端不可达也本地登出
+    }
+    saveEmisIdentity(null);
+    setIdentity(loadEmisIdentity());
+  }, []);
+
   const handleMobileTab = useCallback((tab: mobile_tab) => {
     setMobileTab(tab);
-    if (tab === "settings") {
-      setMobileSettingsRoot(true);
-      setActiveView("settings");
+    if (tab === "projects") {
+      void refreshDigitalHumans(port);
       return;
     }
-    if (tab === "digital-humans") {
-      setActiveView("digital-humans");
-      if (!digitalHumansLoaded) void refreshDigitalHumans(port);
-      return;
+    if (tab === "conversation") {
+      setActiveView("conversation");
     }
-    setActiveView("conversation");
-  }, [digitalHumansLoaded, port, refreshDigitalHumans]);
+    return;
+  }, [port, refreshDigitalHumans]);
 
   const startService = useCallback(() => {
     if (connectingRef.current) return connectingRef.current;
@@ -3741,6 +3821,20 @@ export default function App() {
     });
   }, [localProjects, projectOrder, projects]);
   const activeProject = combinedProjects.find((project) => project.path === activeProjectPath);
+  // 品牌副标题优先取服务端 config/effective.runtime；未知时回落到壳层运行时来源。
+  const runtimeLabel = useMemo(() => {
+    if (runtimeName === "dsh-rust") return "Rust Sidecar";
+    if (runtimeName === "dsh-java") return "Java Desktop";
+    if (service?.runtimeSource === "rust-managed") return "Rust Sidecar";
+    if (
+      service?.runtimeSource === "bundled"
+      || service?.runtimeSource === "system"
+      || service?.runtimeSource === "custom"
+    ) {
+      return "Java Desktop";
+    }
+    return "Desktop";
+  }, [runtimeName, service?.runtimeSource]);
   const switchProjectBranch = useCallback(async (project: WorkspaceEntry, branch: string) => {
     if (projectBranches[project.path] === branch) return;
     setSwitchingBranchPath(project.path);
@@ -3785,105 +3879,33 @@ export default function App() {
     setEditingProject(project);
   }, []);
 
-  if (is_mobile_shell() && mobileTab === "settings" && mobileSettingsRoot) {
+  if (is_mobile_shell() && mobileSettingsOpen) {
     return (
       <div className="mobile-shell-root">
-        <MobileNavBar large title="我的" />
-        <div className="mobile-scroll">
-          <MobileSettingsList
-            identity={identity}
-            version={UI_BUILD_ID}
-            onOpenSection={(section) => {
-              setSettingsSection(section as SettingsSection);
-              setMobileSettingsRoot(false);
-            }}
-          />
-        </div>
-        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
-      </div>
-    );
-  }
-
-  if (is_mobile_shell() && mobileTab === "conversation" && mobileListVisible) {
-    return (
-      <div className="mobile-shell-root">
-        <div className="mobile-scroll">
-          <MobileSessionList
-            sessions={combinedSessions}
-            pinnedSessionIds={pinnedSessionIds}
-            activeSessionId={activeSessionId ?? undefined}
-            onSelect={(id) => {
-              setMobileListVisible(false);
-              void selectSession(id);
-            }}
-            onNewConversation={() => {
-              selectDefaultWorkspace();
-              setMobileListVisible(false);
-            }}
-          />
-        </div>
-        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
-      </div>
-    );
-  }
-
-  if (is_mobile_shell() && mobileTab === "digital-humans") {
-    return (
-      <div className="mobile-shell-root">
-        <MobileNavBar
-          large
-          title="数字人"
-          right={
-            <button
-              type="button"
-              className="mobile-nav-btn"
-              aria-label="添加数字人"
-              onClick={() => {
-                setWizardProjectPath("");
-                setWizardOpen(true);
-              }}
-            >
-              ＋
-            </button>
-          }
+        <MobileSettingsPage
+          identity={identity}
+          version={UI_BUILD_ID}
+          onBack={() => {
+            setMobileTab(mobileSettingsOrigin);
+            setMobileSettingsOpen(false);
+            // 兜底：若从某个设置子项（activeView=settings）返回，必须复位，
+            // 否则会再次命中 activeView === "settings" 分支，永远回不到主界面
+            setActiveView("conversation");
+          }}
+          onOpenSection={(section) => {
+            setSettingsSection(section as SettingsSection);
+            setMobileSettingsOpen(false);
+            setActiveView("settings");
+          }}
+          onLogout={() => void logout_emis()}
         />
-        <div className="mobile-scroll">
-          <DigitalHumanCatalog
-            humans={digitalHumans}
-            loading={!digitalHumansLoaded}
-            selectedId={selectedHumanId}
-            onSelect={setSelectedHumanId}
-            onAdd={() => {
-              setWizardProjectPath("");
-              setWizardOpen(true);
-            }}
-            onChanged={() => void refreshDigitalHumans(port)}
-            port={port}
-            projects={combinedProjects.filter((project) => !project.local || !project.parentPath)}
-          />
-        </div>
-        {wizardOpen ? (
-          <AddDigitalHumanWizard
-            open={wizardOpen}
-            port={port}
-            projectPath={wizardProjectPath || undefined}
-            projectName={wizardProjectPath ? combinedProjects.find((project) => project.path === wizardProjectPath)?.name : undefined}
-            onClose={() => {
-              setWizardOpen(false);
-              setWizardProjectPath("");
-            }}
-            onCreated={(human) => {
-              setDigitalHumans((current) => [...current, human]);
-              setSelectedHumanId(human.id);
-              void refreshDigitalHumans(port);
-            }}
-          />
-        ) : null}
-        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
       </div>
     );
   }
 
+  // settings 分支必须放在所有 mobile tab 分支之前：
+  // 从 MobileSettingsPage 点子项会 setActiveView("settings")，若排在对话/项目/发现/搜索分支之后，
+  // 会先命中那些分支而 return，导致永远进不了配置页（点模型无反应、无法保存）。
   if (activeView === "settings") {
     return (
       <div className="standalone-page settings-standalone-page">
@@ -3894,7 +3916,15 @@ export default function App() {
           error={error}
           activeSection={settingsSection}
           onSectionChange={setSettingsSection}
-          onBack={() => { if (is_mobile_shell()) setMobileSettingsRoot(true); else setActiveView("conversation"); }}
+          onBack={() => {
+            if (is_mobile_shell()) {
+              // 同时复位 activeView，否则本分支永远成立，返回后仍停留配置页
+              setActiveView("conversation");
+              setMobileSettingsOpen(true);
+            } else {
+              setActiveView("conversation");
+            }
+          }}
           approvalMode={approvalMode}
           reasoningEffort={reasoningEffort}
           onApprovalModeChange={setApprovalMode}
@@ -3946,10 +3976,186 @@ export default function App() {
           onCreated={(human) => {
             setDigitalHumans((current) => [...current, human]);
             setSelectedHumanId(human.id);
-            // 设置页向导创建完成后留在当前视图，刷新列表即可
             void refreshDigitalHumans(port);
           }}
         />
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "conversation" && mobileListVisible) {
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar
+          large
+          title="对话"
+          right={
+            <MobileGearButton onClick={open_mobile_settings} label="设置" />
+          }
+        />
+        <div className="mobile-scroll">
+          <MobileSessionList
+            sessions={combinedSessions}
+            pinnedSessionIds={pinnedSessionIds}
+            activeSessionId={activeSessionId ?? undefined}
+            onSelect={(id) => {
+              setMobileListVisible(false);
+              void selectSession(id);
+            }}
+            onNewConversation={() => {
+              selectDefaultWorkspace();
+              setMobileListVisible(false);
+            }}
+          />
+        </div>
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "projects" && mobileProjectDetail) {
+    const current_project = combinedProjects.find((project) => project.path === mobileProjectPath);
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar
+          back={() => setMobileProjectDetail(false)}
+          title={current_project?.name || "默认工作区"}
+        />
+        <div className="mobile-scroll">
+          <MobileProjectTeam
+            projects={combinedProjects}
+            digitalHumans={digitalHumans}
+            selectedPath={mobileProjectPath}
+            identity={identity}
+            onOpenSwitcher={() => setMobileProjectSwitcher(true)}
+            onAddHuman={() => {
+              setWizardProjectPath(mobileProjectPath || "");
+              setWizardOpen(true);
+            }}
+          />
+        </div>
+        {mobileProjectSwitcher ? (
+          <div className="mobile-sheet-scrim" onClick={() => setMobileProjectSwitcher(false)}>
+            <div className="mobile-actions-sheet" onClick={(event) => event.stopPropagation()}>
+              <div className="mobile-sheet-title">切换项目</div>
+              <div className="mobile-switch-list">
+                {combinedProjects.map((project) => (
+                  <button
+                    key={project.path || "default"}
+                    type="button"
+                    className={`mobile-list-row${(project.path || "") === mobileProjectPath ? " active" : ""}`}
+                    onClick={() => {
+                      setMobileProjectPath(project.path || "");
+                      setMobileProjectSwitcher(false);
+                    }}
+                  >
+                    <div className="mobile-row-main"><strong>{project.name || "默认工作区"}</strong></div>
+                    <div className="chev">›</div>
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="mobile-sheet-cancel" onClick={() => setMobileProjectSwitcher(false)}>
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {wizardOpen ? (
+          <AddDigitalHumanWizard
+            open={wizardOpen}
+            port={port}
+            projectPath={mobileProjectPath || undefined}
+            projectName={current_project?.name}
+            onClose={() => {
+              setWizardOpen(false);
+              setWizardProjectPath("");
+            }}
+            onCreated={(human) => {
+              setDigitalHumans((current) => [...current, human]);
+              setSelectedHumanId(human.id);
+              void refreshDigitalHumans(port);
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "projects") {
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar
+          large
+          title="项目"
+          right={
+            <MobileGearButton onClick={open_mobile_settings} label="设置" />
+          }
+        />
+        <div className="mobile-scroll">
+          <MobileProjectsGrid
+            projects={combinedProjects}
+            digitalHumans={digitalHumans}
+            onOpenProject={(path) => {
+              setMobileProjectPath(path);
+              setMobileProjectDetail(true);
+            }}
+          />
+        </div>
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "discover") {
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar
+          large
+          title="发现"
+          right={
+            <MobileGearButton onClick={open_mobile_settings} label="设置" />
+          }
+        />
+        <div className="mobile-scroll">
+          <MobileDiscover
+            humans={digitalHumans}
+            onOpenProjects={() => { setMobileTab("projects"); setActiveView("digital-humans"); }}
+            onOpenSection={(section) => {
+              setSettingsSection(section as SettingsSection);
+              setMobileSettingsOpen(false);
+              setActiveView("settings");
+            }}
+          />
+        </div>
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
+      </div>
+    );
+  }
+
+  if (is_mobile_shell() && mobileTab === "search") {
+    return (
+      <div className="mobile-shell-root">
+        <MobileNavBar
+          large
+          title="搜索"
+          right={
+            <MobileGearButton onClick={open_mobile_settings} label="设置" />
+          }
+        />
+        <div className="mobile-scroll">
+          <MobileSearch
+            sessions={combinedSessions}
+            projects={combinedProjects}
+            humans={digitalHumans}
+            activeSessionId={activeSessionId ?? undefined}
+            onSelectSession={(id) => {
+              setMobileListVisible(false);
+              void selectSession(id);
+            }}
+            onOpenProjects={() => { setMobileTab("projects"); setActiveView("digital-humans"); }}
+          />
+        </div>
+        <MobileTabBar active_tab={mobileTab} onSelect={handleMobileTab} />
       </div>
     );
   }
@@ -4054,7 +4260,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app-shell${sidebarResizing ? " sidebar-resizing" : ""}${mobileSidebarOpen ? " mobile-sidebar-open" : ""}`} style={appShellStyle}>
+    <div className={`app-shell${is_mobile_shell() ? " mobile-shell-narrow" : ""}${sidebarResizing ? " sidebar-resizing" : ""}${mobileSidebarOpen ? " mobile-sidebar-open" : ""}`} style={appShellStyle}>
       {/* 顶部全局操作栏：跨侧栏与主区，右侧承载 协作/信息/产物 Tab。
           三段式布局：左右弹性区夹住标题——空间足时标题保持居中，
           Tab 多时标题先省略号截断、Tab 条带内部滚动，不再盖住标题 */}
@@ -4063,20 +4269,25 @@ export default function App() {
           <button
             type="button"
             className="mobile-nav-btn"
-            aria-label="返回会话列表"
+            aria-label="对话折叠"
             onClick={() => setMobileListVisible(true)}
           >
-            ‹
+            ☰
           </button>
           <div className="mobile-nav-title">{activeSession?.title || "会话"}</div>
-          <button
-            type="button"
-            className="mobile-nav-btn"
-            aria-label="会话操作"
-            onClick={() => setMobileDetailActions(true)}
-          >
-            •••
-          </button>
+          <div className="nav-pair">
+            <button
+              type="button"
+              className="mobile-nav-btn"
+              aria-label="新建对话"
+              onClick={() => {
+                selectDefaultWorkspace();
+              }}
+            >
+              ＋
+            </button>
+            <MobileGearButton onClick={open_mobile_settings} label="设置" />
+          </div>
         </header>
       ) : (
       <header className="app-toolbar" data-tauri-drag-region>
@@ -4153,6 +4364,7 @@ export default function App() {
       <Sidebar
         activeView={activeView}
         collapsed={sidebarCollapsed}
+        runtimeLabel={runtimeLabel}
         onToggleCollapsed={toggleSidebarCollapsed}
         activeSessionId={activeSessionId}
         activeProjectPath={activeProjectPath}

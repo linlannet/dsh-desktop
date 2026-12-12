@@ -160,6 +160,8 @@ function AccountEntry() {
 type SidebarProps = {
   activeView: WorkspaceView;
   collapsed?: boolean;
+  /** 品牌副标题：实际运行内核（Rust Sidecar / Java Desktop），未知时显示 Desktop */
+  runtimeLabel?: string;
   /** 收起/展开侧边栏（宽度与持久化由 App 层管理） */
   onToggleCollapsed?: () => void;
   activeSessionId: string;
@@ -293,6 +295,7 @@ function sessionTime(session: SessionSummary): string {
 export default function Sidebar({
   activeView,
   collapsed = false,
+  runtimeLabel = "Desktop",
   onToggleCollapsed,
   activeSessionId,
   activeProjectPath,
@@ -850,7 +853,7 @@ export default function Sidebar({
               HARNESS
               <UpdateStatusBadge />
             </div>
-            <div className="brand-subtitle">Java Desktop</div>
+            <div className="brand-subtitle">{runtimeLabel}</div>
           </div>
         </div>
         {!collapsed && onToggleCollapsed ? (

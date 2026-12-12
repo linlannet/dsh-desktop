@@ -8,7 +8,7 @@
  *
  * 控制面：
  *   POST /__control  { mode, chunks, delayMs, chunkChars, reasoning, toolRounds, toolName, toolArgs, stallAfterFirst, errorStatus }
- *   GET  /__stats    上游请求记录（messages 条数 / 字符数 / 估算 token / tools 数量 / 耗时）
+ *   GET  /__stats    上游请求记录（messages 条数 / 字符数 / 估算 token / tools 数量 / handoffConstraints）
  *   POST /__reset    清空统计
  *
  * 模型面：
@@ -107,6 +107,12 @@ const server = http.createServer(async (req, res) => {
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const tools = Array.isArray(body.tools) ? body.tools : [];
     const chars = JSON.stringify(messages).length;
+    const systemText = messages
+      .filter((m) => m.role === 'system')
+      .map((m) => String(m.content || ''))
+      .join('\n');
+    const handoffConstraints = ['unresolved tool calls', 'resume anchors', 'context boundaries']
+      .every((keyword) => systemText.includes(keyword));
     const record = {
       seq: stats.totalRequests + 1,
       at: Date.now(),
@@ -117,6 +123,7 @@ const server = http.createServer(async (req, res) => {
       approxTokens: Math.round(chars / 4),
       tools: tools.length,
       systemChars: messages.filter((m) => m.role === 'system').map((m) => String(m.content || '').length).reduce((a, b) => a + b, 0),
+      handoffConstraints,
       roles: messages.map((m) => m.role).join(','),
     };
     stats.requests.push(record);

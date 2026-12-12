@@ -168,7 +168,7 @@ DSH_AGENT_RUNTIME=java | rust | auto（默认 auto）
 2. **Rust 可选**：`DSH_AGENT_RUNTIME=rust` 或 `DSH_RUST_BIN` 显式启用；sidecar 使用 `--bind/--api-key/--data-dir`，stdout ready 行握手（5s 超时回退 `config/effective` 轮询）。
 3. **生命周期**：SIGTERM ≤10s → SIGKILL 兜底；`agent-runtime.json` 记录 pid/port/程序路径，重启前清理遗留进程。
 4. **打包**：`resources/agent/dsh-runtime` 与 JAR、JRE 一并内置；`npm run agent:prepare` 负责复制，CI 检出并构建 dsh-rust。
-5. **模型边界**：Rust sidecar 的模型由 spawn 时 `DSH_MODEL` / `DEEPSEEK_API_KEY` 决定，设置页切换需重启 sidecar（后续版本支持运行时切换）。
+5. **模型边界**：Rust sidecar 的模型支持桌面运行时管理——「设置 → 模型」可新增/编辑/启用/删除渠道并同步上游模型列表，配置原子落盘 `models.json`（`DSH_MODELS_FILE`），激活后下一步即生效；启动环境（`DSH_MODEL` / `DEEPSEEK_API_KEY`）仅决定首个种子渠道。
 
 ---
 
@@ -244,3 +244,27 @@ DSH_AGENT_RUNTIME=java | rust | auto（默认 auto）
 2. 图标 md5 与尺寸检查（desktop ↔ mobile）。
 3. 依赖可用时执行 `npm run build`、`npm test`。
 4. 手工回归连接器、登录、重启恢复三条链路。
+
+# 七、参考源 alpha.4 增量（跨仓同步判定，2026-12-11）
+
+> 基线：上游 `dsh-v0.2.3-alpha.3`→`dsh-v0.2.3-alpha.4`（`da0d984253`）。dsh-java 已完成适用项实施，dsh-rust 采纳工具环境声明元数据；本仓按桌面壳职责判定配套动作。
+
+## 7.1 适用性判定
+
+| 上游项 | 本仓结论 | 理由 |
+| --- | --- | --- |
+| Session fork inclusive seq | 不移植 | 桌面不持有会话事件存储或 fork 逻辑，`StreamEvent` 无 seq；仅消费后端接口 |
+| 工具 environmentMode | 不展示 | `agent-client.ts` 不传递工具声明目录，只展示已执行工具名；Rust 侧新增可选字段对桌面透明 |
+| compaction checkpoint handoff | 配套验证 | 提示词在 Java 侧 `BasicCompactionEngine`；桌面 E2E 探针验证压缩后请求仍保留交接约束 |
+| session-store 原型名防护 | 不适用 | 桌面无 session store 与工具声明反序列化入口 |
+
+## 7.2 E2E 探针设计
+
+- `tests/harness/fake-llm-server.mjs` 在上游请求记录中增加 `handoffConstraints` 布尔标记：当 system 消息同时包含 `unresolved tool calls`、`resume anchors`、`context boundaries` 三个约束时为 true；不改变现有响应与统计字段。
+- `tests/harness/run-e2e.mjs` 的 S2b 低阈值压缩场景在观察到上下文回落后，断言后续上游请求存在 `handoffConstraints=true`，并输出 `ctx.metric('checkpointHandoffRetained')`；仅当提供 `DSH_BASE_LOW` 时执行。
+- 该探针验证的是后端语义，桌面只提供可观测入口，不引入新的 UI 文案或契约字段。
+
+## 7.3 验证
+
+- `node --check` 校验两个探针脚本语法；`node scripts/check_platform_boundary.mjs` 的既有失败项（`src/App.tsx:1007` 直接 `localStorage`）不在本轮范围，本轮不改变边界。
+- `npm test` / `npm run build` 仍以 `node_modules` 就绪为前提；本轮不新增依赖。

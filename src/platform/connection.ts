@@ -131,11 +131,25 @@ export function create_local_profile(
   };
 }
 
+const REMOTE_URL_KEY = "dsh-remote-base-url";
 let remote_base_url: string | null = null;
 
-/** 移动端/远程模式下，将所有数值端口的请求重定向到远程 base URL。 */
+/** 启动时恢复持久化的远程地址（H5 重载后模块变量丢失，避免请求回落 127.0.0.1:1）。 */
+try {
+  const stored = JSON.parse(window.localStorage.getItem(REMOTE_URL_KEY) || "null");
+  if (typeof stored === "string" && stored) remote_base_url = stored;
+} catch {
+  // 忽略
+}
+
+/** 移动端/远程模式下，将所有数值端口的请求重定向到远程 base URL；持久化到 localStorage。 */
 export function set_remote_base_url(url: string | null): void {
   remote_base_url = url ? url.replace(/\/+$/, "") : null;
+  try {
+    window.localStorage.setItem(REMOTE_URL_KEY, JSON.stringify(remote_base_url));
+  } catch {
+    // 忽略
+  }
 }
 
 export function get_remote_base_url(): string | null {

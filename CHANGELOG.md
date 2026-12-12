@@ -2,7 +2,7 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 约定。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [0.2.3] - 2026-11-28
+## [0.2.3] - 2026-11-28,2026-12-12
 
 ### 新增
 - 连接器设置（对齐 dsh-java 0.2.3 `ConnectorController`）：设置 → 扩展 → 连接器，展示服务端评估目录与账号状态，支持连接/重新授权、断开、刷新令牌；OAuth 授权用系统浏览器打开，令牌仅存服务端
@@ -26,6 +26,13 @@
 - 依赖稳定性：定位"构建一会儿好一会儿坏"根因——shell 的 `NODE_ENV=production` 让 `npm install/ci` 跳过 devDependencies（tsc/vite/vitest/tauri CLI 缺失）。`scripts/tauri-build-here.sh` 显式 `unset NODE_ENV` + `npm_config_include=dev` 并在构建前自检 bin；新增 `npm run check:deps` 诊断命令。完整验证：`npm run tauri dev` Vite 启动 + Cargo 编译 + 应用运行全通过
 - 设置页侧栏三个入口图标去重：插件换成 16px 可辨的清晰拼图块，连接器新增 `ConnectorIcon`（双节点链路，原复用拼图），移动设备新增 `MobileDeviceIcon`（手机轮廓，原复用设置齿轮/太阳图标）
 - 移动端大标题导航（对话/项目/发现/搜索）：`.mobile-nav-large` 从 `display:block` 改为 flex，设置齿轮与"发现"等大标题同一行右侧对齐；修复 `MobileSettingsPage` 使用 `mobile-account-card/avatar` 而 CSS 实际为 `mobile-profile-card/avatar` 的命名不匹配导致设置页无样式，并补齐 `.mobile-logout`
+- 移动端界面改动需重新投递 H5 才会生效：执行 `npm run build`（desktop）→ `npm run h5:meta` → `npm run deploy:h5`（dsh-mobile，生成 `h5-dist/` + `harmony/rawfile/h5/`，两宿主 content_hash 一致），再重新编译移动端 App 才会内嵌新 H5
+- 修复移动端从设置页无法返回主界面：`SettingsView` 和 `MobileSettingsPage` 的返回回调在 mobile shell 下未复位 `activeView`，导致 `activeView === "settings"` 分支永远成立、反复回到配置页；现将两处返回都加上 `setActiveView("conversation")`
+- 修复移动端点设置子项（模型/连接器等）无法进入配置页：`if (activeView === "settings")` 分支原先排在对话/项目/发现/搜索等 mobile tab 分支之后，点子项设置的 `activeView="settings"` 被这些分支先拦截 return，导致界面无反应、无法保存；现将该分支前移到所有 mobile tab 分支之前
+- 移动端输入框改为 TRAE/App Store 风格：大圆角卡片 + placeholder「发消息或按住说话…」，左下 ＋ / 「TRAE Auto Model」胶囊，右下麦克风 / 紫色语音按钮；隐藏桌面端的项目/审批/推理/上下文环/发送按钮（仅 mobile shell 生效，桌面端不变）
+- 修复移动端顶部工具栏「＋ / 太阳」换行：`.nav-pair` 类在 styles.css 中从未定义（UI 预览 HTML 里有但漏搬到实际样式），补上 `display:flex; gap:8px; margin-left:auto` 使其同行并靠右；两按钮改为 36px 灰底圆角方块
+- 移动端输入框模型胶囊：文案从写死的「TRAE Auto Model」改为真实模型名（deepseek-flash），并移到 `＋` 按钮后面（DOM 顺序调整，去掉 order 技巧）
+- 移动端发现页改为分组列表：我的文件 / 数字人 / 技能 / 连接器（各带苹果风格线性 SVG 图标）+ 我的数字人列表；底部 TabBar 暂时移除「项目」入口；设置页左侧汉字图标全部换成苹果 SF Symbols 风格线性 SVG
 - `tests/unit/h5_smoke.test.ts`：`dist/index.html` 缺失时跳过断言而非报 ENOENT，使干净 checkout / CI（未先 build）也能跑通单测；已 build 时仍执行"无绝对路径引用"门禁
 - `package.json` agent 脚本跨平台化：`agent:build`/`agent:copy`/`agent:verify` 从 POSIX shell（`cd "${VAR:-...}"` / `cp` / glob / `test -f`）改为 `node scripts/agent.mjs`，修复 Windows CI 上 "The filename, directory name, or volume label syntax is incorrect" 报错（Windows 下经 `cmd.exe /c mvn` 执行，规避 `spawnSync .cmd` EINVAL）
 - `scripts/prepare-runtime.mjs`：Linux runtime 生成后对所有 `.so` 用 patchelf 设置 `$ORIGIN` 自包含 rpath；`build-desktop.yml` 给 tauri build 加 `LD_LIBRARY_PATH` 指向 `runtime/lib` 与 `runtime/lib/server`，修复 Linux AppImage 打包时 linuxdeploy 找不到 `libjvm.so`
@@ -49,6 +56,10 @@
 - Harmony 图标沿用 128×128，上架高清版待确认后升 512/1024
 - 图标已校验 md5 与尺寸；前端 `npm run build`/`npm test` 与连接器/登录/重启回归待安装依赖与后端环境后执行
 - Rust sidecar 模型配置沿用 spawn 时环境变量（`DSH_MODEL` / `DEEPSEEK_API_KEY`），模型设置页切换需重启 sidecar；Managed Rust 端到端冒烟已完成（`tests/evidence/gui-managed-rust-smoke.json`）
+
+### 参考源 alpha.4 同步（2026-12-11）
+- E2E 探针配套上游压缩交接约束：`fake-llm-server.mjs` 在上游请求记录中新增 `handoffConstraints` 标记（system 同时含 unresolved tool calls / resume anchors / context boundaries）；`run-e2e.mjs` S2b 在低阈值压缩回落后断言该标记并记录 `checkpointHandoffRetained`
+- fork inclusive seq、工具 environmentMode 展示、session-store 原型名防护经判定在桌面壳无对应组件，未新增 UI 或契约字段；Rust sidecar 的可选 `environmentMode` 对桌面透明
 
 ## [0.2.2] - 2026-11-04
 

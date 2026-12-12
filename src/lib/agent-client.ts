@@ -190,6 +190,15 @@ export async function submitUserAnswer(
   );
 }
 
+export async function readEffectiveRuntime(port: number | ConnectionProfile): Promise<string | null> {
+  try {
+    const data = await request<{ runtime?: string } | null>(port, "/api/harness/config/effective");
+    return data?.runtime ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function listModelSettings(port: number | ConnectionProfile): Promise<ModelSetting[]> {
   return request<ModelSetting[]>(port, "/api/harness/settings/models");
 }

@@ -318,9 +318,13 @@ async function S2b(ctx) {
     perTurn.push({ round: i, status: res?.status, chunks, upstreamMessages: last.messages, upstreamChars: last.chars });
   }
   const drop = perTurn.find((r, i) => i > 0 && perTurn[i - 1].upstreamChars > 8000 && r.upstreamChars < perTurn[i - 1].upstreamChars * 0.6);
+  const finalStats = await fakeStats();
+  const handoffRetained = finalStats.requests.some((record) => record.handoffConstraints === true);
   ctx.metric('perTurn', perTurn);
   ctx.metric('compactionDrop', drop || null);
+  ctx.metric('checkpointHandoffRetained', handoffRetained);
   ctx.check('低阈值下压缩被触发（上下文回落）', !!drop, drop ? JSON.stringify(drop) : '未观察到回落');
+  ctx.check('压缩交接约束在摘要请求中保留', handoffRetained, handoffRetained ? '含 unresolved tool calls / resume anchors / context boundaries' : '上游请求未观察到完整交接约束');
   ctx.check('压缩后对话仍可继续', perTurn[perTurn.length - 1].status === 200, `末轮 HTTP ${perTurn[perTurn.length - 1].status}`);
   return perTurn;
 }

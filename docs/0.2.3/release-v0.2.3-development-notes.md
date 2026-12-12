@@ -77,3 +77,9 @@
 | P1 | 在后端环境完成连接器/登录/重启恢复手工回归 |
 | P1 | 确认品牌命名后批量替换界面文案与窗口标题 |
 | P2 | Harmony 图标升 512/1024；按需补 deep-link |
+
+## 8. 参考源 alpha.4 同步（2026-12-11）
+
+- 判定：fork inclusive seq、工具 environmentMode 展示、session-store 原型名防护在桌面壳无对应组件，未移植；Rust sidecar 新增的可选 `environmentMode` 对桌面透明，无需前端改动。
+- 配套验证：`fake-llm-server.mjs` 记录 `handoffConstraints`（system 同时含 unresolved tool calls / resume anchors / context boundaries）；`run-e2e.mjs` S2b 在低阈值压缩回落后断言该标记并记录 `checkpointHandoffRetained`，未提供 `DSH_BASE_LOW` 时跳过。
+- 验证：`node --check` 两探针脚本通过；`node scripts/check_platform_boundary.mjs` 既有失败项 `src/App.tsx:1007` 直接 `localStorage` 不在本轮范围，未新增依赖。

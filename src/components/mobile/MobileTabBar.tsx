@@ -1,14 +1,20 @@
-export type mobile_tab = "conversation" | "digital-humans" | "settings";
+export type mobile_tab = "conversation" | "projects" | "discover" | "search";
 
+// 「项目」入口暂时从底部移除（保留 mobile_tab 类型供发现页/深链内部跳转使用）
 const tabs: Array<{ key: mobile_tab; label: string }> = [
   { key: "conversation", label: "对话" },
-  { key: "digital-humans", label: "数字人" },
-  { key: "settings", label: "我的" },
+  { key: "discover", label: "发现" },
+  { key: "search", label: "搜索" },
 ];
 
-function Icon({ tab, active }: { tab: mobile_tab; active: boolean }) {
-  const stroke = active ? "currentColor" : "currentColor";
-  const common = { fill: "none", stroke, strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+function Icon({ tab }: { tab: mobile_tab }) {
+  const common = {
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
   if (tab === "conversation") {
     return (
       <svg viewBox="0 0 24 24" width="25" height="25">
@@ -16,18 +22,28 @@ function Icon({ tab, active }: { tab: mobile_tab; active: boolean }) {
       </svg>
     );
   }
-  if (tab === "digital-humans") {
+  if (tab === "projects") {
     return (
       <svg viewBox="0 0 24 24" width="25" height="25">
-        <circle cx="12" cy="8" r="3.4" {...common} />
-        <path d="M5.5 20a6.5 6.5 0 0113 0" {...common} />
+        <rect x="3.5" y="5" width="8" height="8" rx="2" {...common} />
+        <rect x="12.5" y="5" width="8" height="8" rx="2" {...common} />
+        <rect x="3.5" y="14" width="8" height="5" rx="2" {...common} />
+        <rect x="12.5" y="14" width="8" height="5" rx="2" {...common} />
+      </svg>
+    );
+  }
+  if (tab === "discover") {
+    return (
+      <svg viewBox="0 0 24 24" width="25" height="25">
+        <circle cx="12" cy="12" r="8.5" {...common} />
+        <path d="M14.8 9.2l-1.8 4-3.8 1.6 1.8-4z" {...common} />
       </svg>
     );
   }
   return (
     <svg viewBox="0 0 24 24" width="25" height="25">
-      <circle cx="12" cy="12" r="3" {...common} />
-      <path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18" {...common} />
+      <circle cx="11" cy="11" r="7" {...common} />
+      <path d="M16.5 16.5L21 21" {...common} />
     </svg>
   );
 }
@@ -50,7 +66,7 @@ export default function MobileTabBar({
           aria-selected={active_tab === tab.key}
           onClick={() => onSelect(tab.key)}
         >
-          <Icon tab={tab.key} active={active_tab === tab.key} />
+          <Icon tab={tab.key} />
           <span>{tab.label}</span>
         </button>
       ))}

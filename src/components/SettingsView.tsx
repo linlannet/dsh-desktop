@@ -474,7 +474,10 @@ export default function SettingsView({
                   </div>
                 </section>
               ) : null}
+              {!mobileShell ? (
               <div className="set-section-label">智能体服务连接</div>
+              ) : null}
+              {!mobileShell ? (
               <section className="set-card">
                 <div className="set-row">
                   <div className="set-row-main">
@@ -516,6 +519,7 @@ export default function SettingsView({
                   <span className="set-value">{availableModels.length}</span>
                 </div>
               </section>
+              ) : null}
             </>
           ) : null}
 

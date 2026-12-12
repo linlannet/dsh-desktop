@@ -14,7 +14,7 @@ import type { AgentServiceState } from "../types";
  *   2. dsh-java 后端完成授权码 + PKCE + JWKS 验签，把身份挂到 ticket，回跳 /bridge.html
  *   3. 桌面端轮询 {base}/api/emis/ticket?ticket=<ticket>，一次性取回身份（不含 token）
  *
- * token 只保存在后端 HttpSession；前端 localStorage 仅存展示用身份，不落 token。
+ * token 只保存在后端 HttpSession；前端本地缓存仅存展示用身份，不落 token。
  */
 
 export type EmisIdentity = {
@@ -34,7 +34,7 @@ export type EmisIdentity = {
 export const EMIS_USER_KEY = "dsh-auth-user";
 export const EMIS_CONFIG_KEY = "dsh-auth-config";
 const EMIS_TICKET_KEY = "dsh-emis-login-ticket";
-/** Tauri 安全凭据中的会话引用键（真实串存 0600 文件，不在 localStorage） */
+/** Tauri 安全凭据中的会话引用键（真实串存 0600 文件，不进前端本地缓存） */
 const EMIS_SESSION_CREDENTIAL_REF = "DSH_EMIS_SESSION";
 
 export type EmisConfig = { enabled: boolean };

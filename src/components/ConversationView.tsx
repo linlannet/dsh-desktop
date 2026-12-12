@@ -15,6 +15,9 @@ import { EChartBlock } from "./EChartBlock";
 import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard, type UserAnswerSubmission } from "./QuestionCard";
 
+/** 移动端外壳（与 App.tsx 的 is_mobile_shell 同规则）：输入框改用 App Store 风格大圆角卡片 */
+const is_mobile_shell = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
 /** 从 React 节点树中递归提取文本（用于取 echarts 代码块源码） */
 function extractText(node: unknown): string {
   if (typeof node === "string") return node;
@@ -1202,13 +1205,21 @@ export default function ConversationView({
           <textarea
             ref={textareaRef}
             value={localDraft}
-            placeholder={historyBrowsing
-              ? `历史消息 ${historyCursor + 1}/${sentHistory.length} · ↑↓ 切换 · Esc 返回草稿`
-              : roomStreaming
-                ? "数字人协作中… 可先整理思路，任务完成后回车发送"
-                : streaming
-                  ? "生成中… 可先输入下一条消息，完成后回车发送"
-                  : "描述任务，输入 @ 可选择数字人、工程、插件或技能（↑ 键调出历史消息）"}
+            placeholder={is_mobile_shell()
+              ? (historyBrowsing
+                ? `历史消息 ${historyCursor + 1}/${sentHistory.length} · ↑↓ 切换 · Esc 返回草稿`
+                : roomStreaming
+                  ? "数字人协作中…"
+                  : streaming
+                    ? "生成中… 可先输入下一条消息"
+                    : "发消息或按住说话…")
+              : historyBrowsing
+                ? `历史消息 ${historyCursor + 1}/${sentHistory.length} · ↑↓ 切换 · Esc 返回草稿`
+                : roomStreaming
+                  ? "数字人协作中… 可先整理思路，任务完成后回车发送"
+                  : streaming
+                    ? "生成中… 可先输入下一条消息，完成后回车发送"
+                    : "描述任务，输入 @ 可选择数字人、工程、插件或技能（↑ 键调出历史消息）"}
             onChange={(event) => {
               exitHistoryBrowsing();
               const value = event.target.value;
@@ -1406,7 +1417,7 @@ export default function ConversationView({
             </div>
           ) : null}
         </div>
-        <div className="prompt-toolbar">
+        <div className={is_mobile_shell() ? "prompt-toolbar mobile-prompt-toolbar" : "prompt-toolbar"}>
           <div className="prompt-leading">
             <div className="composer-project">
               <div className="resource-add" ref={resourceMenuRef}>
@@ -1548,15 +1559,33 @@ export default function ConversationView({
                 ) : null}
               </div>
             </div>
+            {is_mobile_shell() ? (
+              <div className="model-control mobile-model-chip" title="选择对话模型">
+                <select
+                  className="model-chip"
+                  value={activeModel?.channelCode || ""}
+                  aria-label="对话模型"
+                  disabled={streaming}
+                  onChange={(event) => onActivateModel(event.target.value)}
+                >
+                  {(modelChoices.length > 0 ? modelChoices : [{ channelCode: "", modelCode: activeModel?.modelCode || "选择模型" } as AvailableModel]).map((model) => {
+                    const value = model.channelCode || model.modelCode || "";
+                    return <option key={value} value={value}>{model.modelCode || model.displayName || value}</option>;
+                  })}
+                </select>
+              </div>
+            ) : null}
             <div className="branch-controls">
-              {projects.map((project) => {
-                // 子工程不单独展示分支切换，跟随父项目
-                if (project.local && project.parentPath) return null;
+              {(() => {
+                // 只展示当前对话绑定项目的分支；其他项目的分支在右侧信息栏查看/切换，
+                // 避免多个项目同名分支（如都为 develop）在工具栏重复出现。
+                const project = activeProject;
+                if (!project || (project.local && project.parentPath)) return null;
                 const branch = projectBranches[project.path] || "";
                 const branches = projectBranchOptions[project.path] || [];
                 if (!branch || branches.length === 0) return null;
                 return (
-                  <div className="branch-control" key={project.path} title={`${project.name} · Git 分支`}>
+                  <div className="branch-control" title={`${project.name} · Git 分支`}>
                     <GitBranchIcon className="icon-14" />
                     <select
                       className="branch-chip"
@@ -1573,7 +1602,7 @@ export default function ConversationView({
                     </select>
                   </div>
                 );
-              })}
+              })()}
             </div>
             <div className="permission-select">
               <ShieldIcon className="icon-14" />
@@ -1593,7 +1622,28 @@ export default function ConversationView({
           </div>
           <div className="prompt-meta">
           </div>
-          <div className="prompt-controls">
+          <div className={is_mobile_shell() ? "prompt-controls mobile-prompt-controls" : "prompt-controls"}>
+            {is_mobile_shell() ? (
+              <>
+                <button type="button" className="mobile-voice-btn" aria-label="语音输入" title="语音输入">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="3" width="6" height="12" rx="3" />
+                    <path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="mobile-voice-mode-btn"
+                  aria-label={(streaming || roomStreaming) ? "停止生成" : "发送"}
+                  onClick={(streaming || roomStreaming) ? onStopGeneration : sendFromComposer}
+                  disabled={!streaming && !roomStreaming && (!serviceReady || (!localDraft.trim() && resources.length === 0))}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M5 10v4M9 6v12M13 8v8M17 5v14M21 10v4" />
+                  </svg>
+                </button>
+              </>
+            ) : null}
             {modelChoices.length > 0 ? (
               <div className="model-control" title={activeModel
                 ? `${activeModel.displayName || activeModel.modelCode || activeModel.channelCode || "模型"} · ${activeModel.modelCode || ""}`.replace(/ · $/, "")

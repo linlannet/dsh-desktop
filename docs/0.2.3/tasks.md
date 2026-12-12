@@ -2,7 +2,7 @@
 
 > 版本：`0.2.3` | 基线：`0.2.2` | 完成状态：`[x]` 已完成；`[ ]` 待办/待验证
 >
-> **任务统计**：47 条已完成，6 条待办/待验证（构建、单测、手工回归、品牌文案、Harmony 高清、Rust 模型配置）。
+> **任务统计**：48 条已完成，5 条待办/待验证（构建、单测、手工回归、品牌文案、Harmony 高清）。
 >
 > 覆盖：`spec.md` §5.1–§5.8、`design.md` 第二章与第三章；智能体运行时协同见第 8 节。
 
@@ -97,7 +97,7 @@
 - [x] 设置页：`runtimeSource=rust-managed` 显示 “Rust Sidecar”，程序/运行时行文案不再写死 JAR / Java
 - [x] Managed Rust 端到端冒烟：dev 构建以 `DSH_AGENT_MODE=managed` + `DSH_AGENT_RUNTIME=rust` 启动，桌面拉起 sidecar → 对话 → `clock` 审批挂起 → `ALLOW_ONCE` 恢复 → `done`；退出后 sidecar 收到 SIGTERM 且无孤儿进程。证据：`tests/evidence/gui-managed-rust-smoke.json` / `.png`
 - [x] 退出兜底：macOS 正常退出只触发 `RunEvent::Exit`、不触发 `ExitRequested`，`Exit` 时同样调用幂等的 `shutdown_runtime`，避免 sidecar 孤儿与运行记录残留
-- [ ] Rust sidecar 模型配置：本版沿用 spawn 时环境变量（`DSH_MODEL` / `DEEPSEEK_API_KEY`），桌面模型设置页切换需重启 sidecar
+- [x] Rust sidecar 模型配置：支持桌面「设置 → 模型」运行时保存/激活/删除渠道与上游发现，配置落盘 `models.json`；启动环境仅决定种子渠道
 
 ## 9. 验证
 
@@ -119,3 +119,12 @@
 | 三链路手工回归 | 需 dsh-java + linlan-emis 环境 | 按指南配置后验证 |
 | 品牌文案替换 | 本版明确暂缓 | 确认命名后批量替换 |
 | Harmony 高清图标 | 沿用原 128 | 待确认后升 512/1024 |
+
+## 10. 参考源 alpha.4 增量（迭代四，2026-12-11）
+
+> 设计判定见 `design.md` §七，验收口径见 `spec.md` §九。本仓只做配套验证，不新增 UI 或契约字段。
+
+- [x] 适用性判定：fork / environmentMode 展示 / session-store 原型名防护三项无对应组件；Rust 可选字段对桌面透明
+- [x] `tests/harness/fake-llm-server.mjs`：上游请求记录增加 `handoffConstraints` 标记（system 同时含 unresolved tool calls / resume anchors / context boundaries）
+- [x] `tests/harness/run-e2e.mjs`：S2b 在压缩回落后断言后续请求 `handoffConstraints=true`，记录 `checkpointHandoffRetained`
+- [x] 语法校验：`node --check` 两脚本通过；本轮未新增依赖。边界检查 `node scripts/check_platform_boundary.mjs` 仍报既有项 `src/App.tsx:1007` 直接 `localStorage`，与本轮改动无关，保持未完成

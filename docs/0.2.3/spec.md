@@ -336,3 +336,17 @@
 | 7 | 文档归档 | §5.7 | 已实现 |
 | 8 | 品牌文案替换 | 边界 | 待后续 |
 | 9 | Harmony 高清图标 | 边界 | 待确认 |
+
+# 9. 参考源 alpha.4 同步（2026-12-11）
+
+## 9.1 Business Rules
+
+1. fork、工具 environmentMode 展示、session-store 原型名防护三项在桌面侧无对应组件，不新增 UI 或契约字段；Rust sidecar 新增的可选 `environmentMode` 对桌面透明。
+2. compaction checkpoint handoff 约束由 Java 后端负责，桌面只在 E2E 探针中验证其保留，不改变 SSE 事件与前端解析。
+3. 探针不得改变 fake LLM 的响应行为，只增加可观测量。
+
+## 9.2 Acceptance Criteria
+
+1. [E2E] 低阈值压缩回落发生后，后续上游请求记录中 `handoffConstraints=true`（同时含 unresolved tool calls / resume anchors / context boundaries）。
+2. [兼容] 未提供 `DSH_BASE_LOW` 时 S2b 跳过，不产生假失败；既有统计字段不变。
+3. [边界] 探针脚本通过 `node --check`，平台边界检查通过，未新增依赖或运行时字段。
